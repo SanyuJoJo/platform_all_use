@@ -7,17 +7,18 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"backend-go/internal/exception"
+	"backend-go/internal/middleware"
 	"backend-go/internal/response"
 )
 
 // RegisterRoleRoutes 注册角色管理路由。
 func (h *Handler) RegisterRoleRoutes(group *gin.RouterGroup) {
 	g := group.Group("/auth/roles")
-	g.GET("", h.ListRoles)
-	g.GET("/:id", h.GetRole)
-	g.POST("", h.CreateRole)
-	g.PUT("/:id", h.UpdateRole)
-	g.DELETE("/:id", h.DeleteRole)
+	g.GET("", middleware.RequirePermission("auth:role:view"), h.ListRoles)
+	g.GET("/:id", middleware.RequirePermission("auth:role:view"), h.GetRole)
+	g.POST("", middleware.RequirePermission("auth:role:create"), h.CreateRole)
+	g.PUT("/:id", middleware.RequirePermission("auth:role:edit"), h.UpdateRole)
+	g.DELETE("/:id", middleware.RequirePermission("auth:role:delete"), h.DeleteRole)
 }
 
 // ListRoles 角色列表。

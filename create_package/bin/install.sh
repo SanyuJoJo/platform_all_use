@@ -84,6 +84,50 @@ mkdir -p "$INSTALL_DIR"
 if ! INSTALL_DIR="$(cd "$INSTALL_DIR" && pwd)"; then
   fail "无法解析 INSTALL_DIR 绝对路径：$INSTALL_DIR"
 fi
+# ---------- WBX1 遗留密文前置检查（D-03）----------
+#
+# v2 白盒只认 WBX2。若安装根下仍存在 WBX1 密文（证书私钥等），
+# 直接装新版本会让这些私钥再也解不开，证书全部失效。
+#
+# 因此这里在做任何改动**之前**先扫描；发现 WBX1 且未声明已迁移就早退。
+# 迁移方法（升级窗口内执行一次）：
+#   1. make wbx-migrate            # 构建一次性迁移工具
+#   2. whitebox_sm4 --keygen $CORE_DIR/conf/wbx.key   # 若尚无新密钥
+#   3. wbx_migrate --key $CORE_DIR/conf/wbx.key --scan $INSTALL_DIR/user_data
+#   4. 确认服务可启动后删除 wbx_migrate 与 *.wbx1.bak
+#
+# 迁移完成后可重跑本脚本；或显式设置 WBX_MIGRATED=1 跳过此检查。
+wbx_preflight() {
+  [ "${WBX_MIGRATED:-0}" = "1" ] && return 0
+
+  local hits=0
+  local dirs="$INSTALL_DIR/user_data/cert $INSTALL_DIR/user_data/ca $INSTALL_DIR/core/conf"
+  local d f
+  for d in $dirs; do
+    [ -d "$d" ] || continue
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      if [ "$(head -c 4 "$f" 2>/dev/null)" = "WBX1" ]; then
+        [ "$hits" -eq 0 ] && warn "检测到旧版 WBX1 白盒密文，不能直接升级："
+        warn "  $f"
+        hits=$((hits + 1))
+        [ "$hits" -ge 5 ] && { warn "  ...（仅显示前 5 个）"; break 2; }
+      fi
+    done < <(find "$d" -type f 2>/dev/null)
+  done
+
+  if [ "$hits" -gt 0 ]; then
+    fail "存在 $hits 个（或更多）WBX1 密文，升级后这些私钥将无法解密。
+升级前必须执行一次性迁移（在旧版本仍可运行时进行）：
+  1. make wbx-migrate
+  2. whitebox_sm4 --keygen $INSTALL_DIR/core/conf/wbx.key     # 若尚无新密钥
+  3. wbx_migrate --key $INSTALL_DIR/core/conf/wbx.key --scan $INSTALL_DIR/user_data
+  4. 确认服务正常后删除 wbx_migrate 二进制与 *.wbx1.bak 备份
+迁移完成后重跑本脚本。确已迁移可设 WBX_MIGRATED=1 跳过本检查。"
+  fi
+}
+wbx_preflight
+
 STATE_FILE="$INSTALL_DIR/state.json"
 PRIOR_INSTALL_ROOT=""
 if [ -f "$STATE_FILE" ]; then
@@ -637,6 +681,33 @@ else
   log "  代理部署于：$NSG_DIR"
   log "  手动启动：cd $NSG_DIR && bash gen-certs.sh && bash gen-config.sh --upstream $NSG_UPSTREAM && bash start.sh"
 fi
+# ---------- 白盒主密钥（WBX2，每机一把）----------
+#
+# v2 白盒不再使用编译进二进制的固定主密钥，改为每台机器随机生成。
+# 密钥文件要么存在要么加解密全部失败，因此安装时必须保证它就位。
+# 已存在时绝不覆盖：覆盖会使本机已有密文永久无法解开。
+WBX_KEY_FILE="$CORE_DIR/conf/wbx.key"
+WBX_BIN="$CORE_DIR/bin/whitebox_sm4"
+if [ -x "$WBX_BIN" ]; then
+  mkdir -p "$CORE_DIR/conf"
+  chmod 750 "$CORE_DIR/conf" 2>/dev/null || true
+  if [ -f "$WBX_KEY_FILE" ]; then
+    log "✅ 白盒主密钥已存在：$WBX_KEY_FILE（保持不变）"
+  else
+    if "$WBX_BIN" --keygen "$WBX_KEY_FILE" >/dev/null 2>&1; then
+      log "✅ 已生成白盒主密钥：$WBX_KEY_FILE（0600）"
+    else
+      warn "白盒主密钥生成失败，证书私钥将无法加密！"
+      warn "  请手动执行：$WBX_BIN --keygen $WBX_KEY_FILE"
+    fi
+  fi
+  chmod 600 "$WBX_KEY_FILE" 2>/dev/null || true
+  # 密钥文件必须随数据备份，否则重装后旧密文不可读。
+  log "  棘提醒：$WBX_KEY_FILE 丢失将导致本机已有密文无法解密，请纳入备份。"
+else
+  warn "未找到 $WBX_BIN，跳过白盒主密钥初始化"
+fi
+
 # ---------- 启动 ----------
 if [ "$START_SERVICE" -eq 1 ]; then
   if [ "$USE_SYSTEMD" -eq 1 ]; then

@@ -1,11 +1,13 @@
 package audit_log
+
 import (
+	"backend-go/internal/models"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
-	"backend-go/internal/models"
 )
+
 // TestParsePath 验证路径解析。
 func TestParsePath(t *testing.T) {
 	cases := []struct {
@@ -43,6 +45,7 @@ func TestParsePath(t *testing.T) {
 		}
 	}
 }
+
 // TestResolveAction 验证 HTTP 方法 → action 映射。
 func TestResolveAction(t *testing.T) {
 	cases := []struct {
@@ -63,6 +66,7 @@ func TestResolveAction(t *testing.T) {
 		}
 	}
 }
+
 // TestShouldSkip 验证白名单精确匹配。
 //
 // v1.2（P1-NEW-1）修正：
@@ -108,6 +112,7 @@ func TestShouldSkip(t *testing.T) {
 		}
 	}
 }
+
 // TestToCSVEscapesSpecialChars 验证 CSV 数据行对逗号、引号、换行的转义。
 func TestToCSVEscapesSpecialChars(t *testing.T) {
 	marker := "test-marker-123"
@@ -144,6 +149,7 @@ func TestToCSVEscapesSpecialChars(t *testing.T) {
 		t.Fatalf("CSV 出现三重引号，存在双重转义: %s", body)
 	}
 }
+
 // TestStrPtrOrNil 验证空字符串归一化。
 func TestStrPtrOrNil(t *testing.T) {
 	if p := strPtrOrNil(""); p != nil {
@@ -153,6 +159,7 @@ func TestStrPtrOrNil(t *testing.T) {
 		t.Error("expected non-nil pointer with value 'test'")
 	}
 }
+
 // TestParseTime 验证时间解析。
 func TestParseTime(t *testing.T) {
 	cases := []struct {

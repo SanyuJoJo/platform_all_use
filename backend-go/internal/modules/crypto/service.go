@@ -55,6 +55,8 @@ func NewService(cfg *config.Config, auditSvc *audit_log.Service, db *gorm.DB) *S
 	files := NewFileStore(coreRoot)
 	caller := NewCoreCaller(adapter, coreRoot, files, layout)
 	whitebox := NewWhiteboxClient(cfg.CoreGoWhiteboxBin)
+	// 显式指定本机主密钥，避免工具按默认路径猜错而用错密钥。
+	whitebox.KeyPath = cfg.WBXKeyPath
 
 	return &Service{
 		adapter:    adapter,
@@ -514,7 +516,6 @@ func cloneParams(src map[string]interface{}) map[string]interface{} {
 	}
 	return dst
 }
-
 
 // rebuildBundleAfterCA 在 ca.create / ca.intermediate.create 成功后
 // 重建对应信任域的 bundle.crt（复用 CAService 的包级实现）。

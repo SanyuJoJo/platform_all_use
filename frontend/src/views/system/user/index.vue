@@ -36,7 +36,20 @@
         :pagination="pagination"
         size="small"
         @page-change="onPageChange"
-      />
+      >
+        <template #empty>
+          <div v-if="loadError" class="table-error">
+            <t-icon name="error-circle" size="20px" style="color: var(--td-error-color)" />
+            <span>用户列表加载失败：{{ loadError }}</span>
+            <t-button size="small" variant="outline" @click="fetchUsers">重试</t-button>
+          </div>
+          <div v-else-if="hasFilter" class="table-empty">
+            <span>没有符合筛选条件的用户</span>
+            <t-button size="small" variant="text" theme="primary" @click="resetSearch">清空筛选</t-button>
+          </div>
+          <div v-else class="table-empty">暂无用户，可点击右上角「新建用户」添加</div>
+        </template>
+      </t-table>
     </t-space>
     <UserFormModal
       v-model:visible="formModalVisible"
@@ -53,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, h } from 'vue';
+import { ref, reactive, onMounted, computed, h } from 'vue';
 import type { VNode } from 'vue';
 import { Tag, Space, Button, Popconfirm } from 'tdesign-vue-next';
 import type { PrimaryTableCol, PageInfo } from 'tdesign-vue-next';
@@ -62,12 +75,21 @@ import { roleApi } from '@/api/role';
 import UserFormModal from './components/UserFormModal.vue';
 import ResetPasswordModal from './components/ResetPasswordModal.vue';
 import { useUserStore } from '@/store/user';
+import { USER_STATUS_OPTIONS, userStatusView } from '@/utils/status';
 import type { User } from '@/types';
 
 const userStore = useUserStore();
 
 const userList = ref<User[]>([]);
 const loading = ref(false);
+/** 加载失败原因；非空时表格展示错误态而不是空态。 */
+const loadError = ref('');
+const hasFilter = computed(
+  () =>
+    !!searchKeyword.value.trim() ||
+    searchStatus.value !== null ||
+    searchRoleId.value !== null,
+);
 const total = ref(0);
 const pagination = reactive({
   current: 1,
@@ -82,11 +104,7 @@ const searchRoleId = ref<number | null>(null);
 
 const roleOptions = ref<{ label: string; value: number }[]>([]);
 
-const statusOptions = [
-  { label: '全部', value: -1 },
-  { label: '启用', value: 1 },
-  { label: '禁用', value: 0 },
-];
+const statusOptions = USER_STATUS_OPTIONS;
 
 const columns: PrimaryTableCol<any>[] = [
   { colKey: 'id', title: 'ID' },
@@ -96,12 +114,10 @@ const columns: PrimaryTableCol<any>[] = [
   {
     colKey: 'status',
     title: '状态',
-    cell: (_h, { row }) =>
-      h(
-        Tag,
-        { theme: row.status === 1 ? 'success' : 'danger', variant: 'light' },
-        () => (row.status === 1 ? '启用' : '禁用'),
-      ),
+    cell: (_h, { row }) => {
+      const view = userStatusView(row.status);
+      return h(Tag, { theme: view.theme, variant: 'light' }, () => view.text);
+    },
   },
   {
     colKey: 'roles',
@@ -186,7 +202,10 @@ async function fetchUsers() {
     total.value = res.data.total;
     pagination.total = res.data.total;
   } catch (error: any) {
-    // handled by global request; no-op
+    // request 层不做全局提示，这里必须自己兜底：
+    // 否则失败后页面只剩空表格，用户无法区分「没有数据」和「加载失败」。
+    userList.value = [];
+    loadError.value = error?.message || `加载用户失败（${error?.code ?? '未知错误'}）`;
   } finally {
     loading.value = false;
   }
@@ -200,7 +219,8 @@ async function fetchRolesForSelect() {
       value: r.id,
     }));
   } catch {
-    // ignore
+    // 角色下拉加载失败不阻塞用户列表：清空筛选框即可，避免选出无效 role_id。
+    roleOptions.value = [];
   }
 }
 

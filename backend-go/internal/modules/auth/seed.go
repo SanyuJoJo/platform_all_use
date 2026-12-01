@@ -77,6 +77,7 @@ var DefaultPermissions = []DefaultPermission{
 	// ============================================================
 	{"license:license:view", "查看License", "license", "license", "view"},
 	{"license:license:create", "管理License", "license", "license", "create"},
+	{"license:center:manage", "License 签发管理", "license", "center", "manage"},
 
 	// ============================================================
 	// crypto_console（证书管理控制台前端菜单）
@@ -145,9 +146,14 @@ var DefaultPermissions = []DefaultPermission{
 	// ============================================================
 	// crypto（后端密码操作 API）
 	// ============================================================
-	{"crypto:operation:execute", "执行密码操作", "crypto", "operation", "execute"},
-	{"crypto:task:view", "查看密码任务", "crypto", "task", "view"},
-	{"crypto:task:cancel", "取消密码任务", "crypto", "task", "cancel"},
+	{"crypto_console:operation:execute", "执行密码操作", "crypto_console", "operation", "execute"},
+
+	// ============================================================
+	// upgrade（系统升级）
+	// ============================================================
+	{"upgrade:package:view", "查看升级状态/升级包", "upgrade", "package", "view"},
+	{"upgrade:package:run", "执行升级", "upgrade", "package", "run"},
+	{"upgrade:package:rollback", "回退升级", "upgrade", "package", "rollback"},
 }
 
 // guestPermissionCodes guest 角色确定性初始权限集合。
@@ -169,9 +175,10 @@ var guestPermissionCodes = map[string]struct{}{
 //  5. route_perm.EnsureSeedData（写 platform_route_permission）。
 //
 // 注意（方案 A）：
-//   本函数只负责 auth_permission / auth_role / auth_user 种子。
-//   admin 角色的 auth_role_menu 关联由 EnsureAdminRoleMenus 负责，
-//   必须在 menu.EnsureMenuSeedData 之后调用，以保证 platform_menu 已有数据。
+//
+//	本函数只负责 auth_permission / auth_role / auth_user 种子。
+//	admin 角色的 auth_role_menu 关联由 EnsureAdminRoleMenus 负责，
+//	必须在 menu.EnsureMenuSeedData 之后调用，以保证 platform_menu 已有数据。
 //
 // 幂等语义：
 //   - 权限码：按 code 判重，已存在跳过；
@@ -226,11 +233,11 @@ func EnsureAuthSeedData(db *gorm.DB) error {
 	}
 
 	// ---- 4. 写 admin / guest 用户（默认密码 123456）----
-	adminUser, err := upsertUser(db, "admin", "管理员", "admin@example.com")
+	adminUser, err := upsertUser(db, "admin", "管理员", "admin@example.com", true)
 	if err != nil {
 		return err
 	}
-	guestUser, err := upsertUser(db, "guest", "访客", "guest@example.com")
+	guestUser, err := upsertUser(db, "guest", "访客", "guest@example.com", false)
 	if err != nil {
 		return err
 	}
@@ -243,9 +250,45 @@ func EnsureAuthSeedData(db *gorm.DB) error {
 		return err
 	}
 
+	// ---- 6. 初始化超管标记（仅首批 admin，幂等、不覆盖运维调整）----
+	//
+	// 背景：v1.1 起超管改为只认 auth_user.is_super_admin。
+	// 生产库由 goose 迁移 00013 置位；但开发/测试库走 AutoMigrate，
+	// 新列默认 0，若这里不兜底，会出现“数据库里一个超管都没有”——
+	// admin 只能靠 auth_role_menu 里的菜单记录拿到权限，
+	// 之后任何新增接口若漏了菜单种子，admin 会静默 403。
+	//
+	// 语义：只有当库里**尚无任何超管**时才把 admin 置位，
+	// 因此运维手动撤销超管后，重启不会被重新打开。
+	if err := ensureSuperAdminBootstrap(db, adminUser.ID); err != nil {
+		return err
+	}
+
 	log.Info().
 		Int("total_permissions", len(DefaultPermissions)).
 		Msg("认证种子数据初始化完成（幂等、增量）")
+	return nil
+}
+
+// ensureSuperAdminBootstrap 库中无超管时，将 admin 用户置为超管。
+func ensureSuperAdminBootstrap(db *gorm.DB, adminUserID uint) error {
+	var count int64
+	if err := db.Model(&models.User{}).
+		Where("is_super_admin = ?", true).
+		Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if err := db.Model(&models.User{}).
+		Where("id = ?", adminUserID).
+		Update("is_super_admin", true).Error; err != nil {
+		return err
+	}
+	log.Warn().
+		Uint("user_id", adminUserID).
+		Msg("库中无超管账号，已将 admin 用户置为 is_super_admin（可用 migrations/00013 撤销或改由运维手动调整）")
 	return nil
 }
 
@@ -260,10 +303,11 @@ func EnsureAuthSeedData(db *gorm.DB) error {
 //   - 只追加不删除，避免误删管理员手动调整的行。
 //
 // 注意：
-//   本函数**不是关键路径**——admin 的权限由 rbac.LoadUserPermissions 的
-//   admin 分支直接返回全量 perms，不依赖 auth_role_menu。保留本函数有两个作用：
-//     1. 兜底：若以后调整 admin 分支逻辑，auth_role_menu 里已有完整数据；
-//     2. 可视化：管理后台的"角色菜单"界面能正确显示 admin 勾选的菜单。
+//
+//	本函数**不是关键路径**——admin 的权限由 rbac.LoadUserPermissions 的
+//	admin 分支直接返回全量 perms，不依赖 auth_role_menu。保留本函数有两个作用：
+//	  1. 兜底：若以后调整 admin 分支逻辑，auth_role_menu 里已有完整数据；
+//	  2. 可视化：管理后台的"角色菜单"界面能正确显示 admin 勾选的菜单。
 func EnsureAdminRoleMenus(db *gorm.DB) error {
 	const maxRetries = 5
 
@@ -400,7 +444,10 @@ func upsertRole(
 }
 
 // upsertUser 幂等地创建用户（默认密码 123456）。
-func upsertUser(db *gorm.DB, username, nickname, email string) (*models.User, error) {
+//
+// isSuperAdmin 只在“首次创建”时写入；已存在用户不覆盖，
+// 保证运维撤销超管标记后不会被重启种子重新打开。
+func upsertUser(db *gorm.DB, username, nickname, email string, isSuperAdmin bool) (*models.User, error) {
 	var user models.User
 	err := db.Where("username = ?", username).First(&user).Error
 	if err == gorm.ErrRecordNotFound {
@@ -414,6 +461,7 @@ func upsertUser(db *gorm.DB, username, nickname, email string) (*models.User, er
 			Nickname:     nickname,
 			Email:        &email,
 			Status:       1,
+			IsSuperAdmin: isSuperAdmin,
 		}
 		if err := db.Create(&user).Error; err != nil {
 			return nil, err

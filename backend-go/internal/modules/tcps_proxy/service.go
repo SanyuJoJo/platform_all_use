@@ -87,6 +87,10 @@ func (s *Service) Get(serviceID string) (*PlatformTCPSProxy, error) {
 
 // Create 新建 TCPS 代理。
 func (s *Service) Create(req *ProxyCreateReq) (*PlatformTCPSProxy, error) {
+	// ★ A-05：服务实例数配额校验（口径同 ssl_proxy）。
+	if err := s.checkCreateQuota(); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(req.ListenIP) == "" {
 		return nil, newErr(ErrInvalidParam, "监听地址不能为空", "")
 	}
@@ -131,17 +135,17 @@ func (s *Service) Create(req *ProxyCreateReq) (*PlatformTCPSProxy, error) {
 	}
 
 	p := &PlatformTCPSProxy{
-		ServiceID:        generateServiceID(req.Mode),
-		ServiceName:      req.ServiceName,
-		Mode:             req.Mode,
-		Protocol:         req.Protocol,
-		ListenIP:         req.ListenIP,
-		ListenPort:       req.ListenPort,
-		BackendIP:        req.BackendIP,
-		BackendPort:      req.BackendPort,
-		BackendTLS:       boolPtrVal(req.BackendTLS, req.Mode == ModeClient && ProtocolNeedsSSL(req.Protocol)),
-		SSLServerName:    req.SSLServerName,
-		ListenSSL:        boolPtrVal(req.ListenSSL, false),
+		ServiceID:     generateServiceID(req.Mode),
+		ServiceName:   req.ServiceName,
+		Mode:          req.Mode,
+		Protocol:      req.Protocol,
+		ListenIP:      req.ListenIP,
+		ListenPort:    req.ListenPort,
+		BackendIP:     req.BackendIP,
+		BackendPort:   req.BackendPort,
+		BackendTLS:    boolPtrVal(req.BackendTLS, req.Mode == ModeClient && ProtocolNeedsSSL(req.Protocol)),
+		SSLServerName: req.SSLServerName,
+		ListenSSL:     boolPtrVal(req.ListenSSL, false),
 
 		CertID:           req.CertID,
 		EncCertID:        req.EncCertID,
@@ -256,9 +260,9 @@ func (s *Service) Update(serviceID string, req *ProxyUpdateReq) (*PlatformTCPSPr
 		"intl_client_cert_id": req.IntlClientCertID,
 		"client_key_ref":      req.ClientKeyRef,
 
-		"ssl_protocols":     req.SSLProtocols,
-		"ssl_ciphers":       req.SSLCiphers,
-		"ssl_conf_command":  req.SSLConfCommand,
+		"ssl_protocols":    req.SSLProtocols,
+		"ssl_ciphers":      req.SSLCiphers,
+		"ssl_conf_command": req.SSLConfCommand,
 
 		"ssl_ciphers_mode":  normalizeCiphersMode(req.SSLCiphersMode),
 		"ssl_verify_client": finalVerifyClient,

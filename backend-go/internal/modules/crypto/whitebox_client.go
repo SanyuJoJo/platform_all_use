@@ -13,14 +13,22 @@ import (
 	"backend-go/internal/exception"
 )
 
-// WhiteboxClient 白盒 SM4 工具客户端。
+// WhiteboxClient 白盒 SM4 工具客户端（WBX2）。
 //
-// ★ 密钥集成在二进制内部：
-//   - 加密：whitebox_sm4 <file>          就地加密
-//   - 解密：whitebox_sm4 <file> <out>    解密到指定路径
-//   - 不再有 .pass 文件
+// ★ 每机一把主密钥：
+//   - 密钥文件（默认 core/conf/wbx.key，0600）由安装流程生成，不随程序分发；
+//   - 实际加解密密钥由 (主密钥, 本机 machine-id, 文件 salt) 派生，
+//     因此把密钥与密文一起拷到另一台机器也解不开；
+//   - 密钥文件缺失时加解密都会失败，不会静默降级。
+//
+// 命令形态：
+//   - 加密：whitebox_sm4 --key <wbx.key> <file>
+//   - 解密：whitebox_sm4 --key <wbx.key> <file> <out>
 type WhiteboxClient struct {
 	Bin string
+	// KeyPath 本机主密钥路径。为空时由 whitebox_sm4 自行按
+	// 环境变量 WBX_KEY 与默认路径查找。
+	KeyPath string
 }
 
 func NewWhiteboxClient(bin string) *WhiteboxClient {
@@ -33,6 +41,13 @@ func (c *WhiteboxClient) run(ctx context.Context, args ...string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+
+	// 显式传 --key：不让工具去猜路径。
+	// 猜错路径的后果是"用另一把密钥解密"，表现成 HMAC 失败，极难排查。
+	if c.KeyPath != "" {
+		args = append([]string{"--key", c.KeyPath}, args...)
+	}
+
 	cmd := exec.CommandContext(ctx, c.Bin, args...)
 	var stderr bytes.Buffer
 	cmd.Stdout = nil

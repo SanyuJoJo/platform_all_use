@@ -20,19 +20,23 @@ import (
 	"backend-go/internal/frontend"
 	"backend-go/internal/health"
 	"backend-go/internal/logger"
+	"backend-go/internal/loghub"
 	"backend-go/internal/menus"
 	"backend-go/internal/middleware"
+	"backend-go/internal/migrate"
 	"backend-go/internal/models"
 	"backend-go/internal/modules/audit_log"
 	"backend-go/internal/modules/auth"
 	"backend-go/internal/modules/crypto"
 	"backend-go/internal/modules/license"
+	"backend-go/internal/modules/license_server"
 	"backend-go/internal/modules/live"
 	"backend-go/internal/modules/media"
 	"backend-go/internal/modules/menu"
 	"backend-go/internal/modules/module_manager"
 	"backend-go/internal/modules/route_perm"
 	"backend-go/internal/modules/ssl_proxy"
+	"backend-go/internal/modules/system_log"
 	"backend-go/internal/modules/tcps_proxy"
 	"backend-go/internal/modules/upgrade"
 )
@@ -46,7 +50,29 @@ func main() {
 		panic(err)
 	}
 
-	logger.Setup(cfg.LogLevel)
+	logCloser, logErr := logger.Setup(logger.Options{
+		Level:        cfg.LogLevel,
+		File:         cfg.LogFile,
+		MaxSizeMB:    cfg.LogMaxSizeMB,
+		KeepDays:     cfg.LogKeepDays,
+		ModuleLevels: cfg.LogLevelModules,
+	})
+	if logErr != nil {
+		// 日志文件不可写时降级为 stdout，避免服务因日志目录权限问题无法启动。
+		fmt.Fprintf(os.Stderr, "日志文件初始化失败，降级为 stdout: %v\n", logErr)
+		_, _ = logger.Setup(logger.Options{
+			Level:        cfg.LogLevel,
+			ModuleLevels: cfg.LogLevelModules,
+		})
+	}
+	if logCloser != nil {
+		defer func() { _ = logCloser.Close() }()
+	}
+	log.Info().
+		Str("log_file", cfg.LogFile).
+		Int("log_max_size_mb", cfg.LogMaxSizeMB).
+		Int("log_keep_days", cfg.LogKeepDays).
+		Msg("日志初始化完成")
 	for _, w := range warnings {
 		if w.Level == "error" {
 			log.Error().Msg(w.Message)
@@ -114,6 +140,9 @@ func main() {
 	if err := models.EnsureCryptoMetaTables(db); err != nil {
 		log.Fatal().Err(err).Msg("证书元数据表迁移失败")
 	}
+	if err := models.EnsureSystemLogTable(db); err != nil {
+		log.Fatal().Err(err).Msg("系统日志表迁移失败")
+	}
 	if err := ssl_proxy.Migrate(db); err != nil {
 		log.Fatal().Err(err).Msg("SSL 代理表迁移失败")
 	}
@@ -128,6 +157,43 @@ func main() {
 	if err := live.Migrate(db); err != nil {
 		log.Fatal().Err(err).Msg("直播间表迁移失败")
 	}
+
+	// ========================================================================
+	// 3.1.1 数据迁移（自动、幂等、带版本记录）
+	//
+	// 3 和 3.1 只保证"表和列存在"；那些只改数据的修复（权限码归一、
+	// 超管标记回填）原先只写在 migrations/*.sql 里，必须运维手工跑
+	// `make migrate-up` 才会生效。漏跑的后果是静默的：服务能起、
+	// 登录正常，但普通角色在一批页面上持续 403，且没有任何报错线索。
+	//
+	// 这里把这类数据修复做成可自动执行的迁移：
+	//   - 按 ID 顺序执行，成功即记录到 platform_schema_migration；
+	//   - 已执行的跳过，实现本身也写成幂等（允许被手工先跑过）；
+	//   - 单个失败只告警不阻塞启动，避免一个数据问题让整机不可用。
+	// ========================================================================
+	if report, err := migrate.Run(db, migrate.All()); err != nil {
+		// 记录表都建不起来属于环境问题（如只读库），降级启动并告警。
+		log.Warn().Err(err).Msg("数据迁移未执行：无法初始化迁移记录表")
+	} else {
+		log.Info().
+			Str("summary", report.Summary()).
+			Msg("数据迁移完成")
+		for _, failed := range report.Failed() {
+			log.Warn().
+				Str("migration_id", failed.ID).
+				Err(failed.Err).
+				Msg("数据迁移失败（服务已降级启动，请确认相关数据）")
+		}
+	}
+
+	// ========================================================================
+	// 3.2 系统日志入库（WARN/ERROR 异步批量写）
+	// ========================================================================
+	systemLog := loghub.New(db, loghub.Options{KeepDays: cfg.LogDBKeepDays})
+	logger.SetTap(systemLog.WriteLine)
+	log.Info().
+		Int("db_keep_days", cfg.LogDBKeepDays).
+		Msg("系统日志入库已启用")
 
 	// ========================================================================
 	// 4. 种子数据
@@ -181,6 +247,19 @@ func main() {
 	// ========================================================================
 	auditLogSvc := audit_log.NewService(db, cfg)
 	licenseSvc := license.NewService(db, cfg)
+
+	// ★ A-05：License 强制点接入。
+	//
+	// 各业务包通过小接口 + Setter 引入校验器，避免 auth ↔ license 循环依赖。
+	// 策略默认为"未导入 License 时放行"：升级到本版本时存量环境
+	// 通常尚未导入，若默认阻断等于升级即停服。
+	// 需严格管控时改为 license.GuardOptions{AllowWhenMissing: false}。
+	licenseGuard := license.NewGuard(licenseSvc, license.DefaultGuardOptions())
+	auth.SetLicenseQuotaChecker(licenseGuard)
+	module_manager.SetLicenseModuleChecker(licenseGuard)
+	ssl_proxy.SetLicenseServiceChecker(licenseGuard)
+	tcps_proxy.SetLicenseServiceChecker(licenseGuard)
+	live.SetLicenseServiceChecker(licenseGuard)
 	cryptoSvc := crypto.NewService(cfg, auditLogSvc, db)
 	menuSvc := menu.NewService(db)
 	routePermSvc := route_perm.NewService(db)
@@ -210,12 +289,18 @@ func main() {
 	// ---- 认证（公开路由） ----
 	authSvc := auth.NewService(db, cfg)
 	authHandler := auth.NewHandler(authSvc)
+
+	// 认证事件（登录/登出/刷新/改密）与业务操作写入同一张审计表，
+	// 通过 request_id 与系统日志、访问日志互相跳转。
+	auth.SetAuthEventSink(func(entry *models.AuditLogOperation) {
+		auditLogSvc.WriteOperationLogAsync(entry)
+	})
+
 	authHandler.RegisterPublicRoutes(api)
 
 	// ---- 受保护路由组 ----
 	protected := api.Group("")
 	protected.Use(middleware.AuthMiddleware(db, cfg.SecretKey))
-	protected.Use(middleware.DynamicPermission(routePermSvc))
 
 	authHandler.RegisterProtectedRoutes(protected)
 	authHandler.RegisterUserRoutes(protected)
@@ -228,8 +313,42 @@ func main() {
 	auditLogHandler := audit_log.NewHandler(auditLogSvc)
 	auditLogHandler.RegisterRoutes(protected)
 
+	// 应用系统日志（WARN/ERROR 入库）查询接口，与审计日志共用"日志管理"权限。
+	systemLogHandler := system_log.NewHandler(system_log.NewService(db))
+	systemLogHandler.RegisterRoutes(protected)
+
 	licenseHandler := license.NewHandler(licenseSvc)
 	licenseHandler.RegisterRoutes(protected)
+
+	// ========================================================================
+	// 6.1 License 签发中心（内置服务端）
+	//
+	// 签发库独立于产品库；私钥只在 core/conf 下，接口只在本机管理端暴露。
+	// 私钥缺失时不阻断启动：页面调用时会返回明确的"未配置签发私钥"，
+	// 比让整个产品起不来更合理。
+	// ========================================================================
+	if lcDB, err := license_server.OpenDB(cfg.LicenseCenterDB); err != nil {
+		log.Warn().Err(err).Str("db", cfg.LicenseCenterDB).
+			Msg("License 签发中心未启用：打开签发库失败")
+	} else {
+		if err := license_server.EnsureTables(lcDB); err != nil {
+			log.Warn().Err(err).Msg("License 签发中心未启用：建表失败")
+		} else {
+			signer := license_server.NewCoreSigner(cfg.LicenseSignBin, cfg.LicenseSignKey)
+			lcSvc := license_server.NewService(lcDB, signer)
+			lcHandler := license_server.NewHandler(lcSvc, "")
+			lcGroup := protected.Group("/license-center",
+				middleware.RequirePermission("license:center:manage"))
+			lcHandler.RegisterAdmin(lcGroup)
+
+			_, keyErr := os.Stat(cfg.LicenseSignKey)
+			log.Info().
+				Str("db", cfg.LicenseCenterDB).
+				Bool("sign_key_ready", keyErr == nil).
+				Str("public_key", cfg.LicensePublicKey).
+				Msg("License 签发中心已启用")
+		}
+	}
 
 	cryptoHandler := crypto.NewHandler(cryptoSvc)
 	cryptoHandler.RegisterRoutes(protected)
@@ -346,6 +465,8 @@ func main() {
 	liveEngine.Shutdown()
 
 	auditLogSvc.Wait()
+	logger.SetTap(nil)
+	systemLog.Wait()
 	if err := database.Close(); err != nil {
 		log.Error().Err(err).Msg("数据库关闭失败")
 	}

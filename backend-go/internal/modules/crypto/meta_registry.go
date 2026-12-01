@@ -56,6 +56,8 @@ func NewMetaRegistry(db *gorm.DB, cfg *config.Config) *MetaRegistry {
 	layout := NewPathLayout(cfg)
 	_ = layout.EnsureRoots()
 	whitebox := NewWhiteboxClient(cfg.CoreGoWhiteboxBin)
+	// 显式指定本机主密钥，避免工具按默认路径猜错而用错密钥。
+	whitebox.KeyPath = cfg.WBXKeyPath
 
 	// CoreAdapter + CoreCaller
 	adapter := NewCoreAdapter(coreBin, cfg.CoreTimeoutMs, cfg.CoreMaxConcurrency)

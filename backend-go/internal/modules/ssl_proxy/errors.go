@@ -21,6 +21,7 @@ const (
 	ErrProtocolUnsup   ErrCode = 50006
 	ErrPermission      ErrCode = 50007
 	ErrBatchPartial    ErrCode = 50008
+	ErrLogRead         ErrCode = 50009
 )
 
 // APIError 业务错误封装

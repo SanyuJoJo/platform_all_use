@@ -67,7 +67,7 @@ INSTALL_ROOT   ?= /opt/plats_tool/core
 DEPLOY_BIN_DIR ?= $(INSTALL_ROOT)/bin
 
 # ---------- 目标 ----------
-.PHONY: all whitebox keycrypt sm2_decrypt_helper \
+.PHONY: all whitebox keycrypt sm2_decrypt_helper license_core wbx-migrate \
         check check-deploy install list clean
 
 all: $(BINS)
@@ -80,6 +80,27 @@ bin/%: %.c
 whitebox: bin/whitebox_sm4
 keycrypt: bin/keycrypt
 sm2_decrypt_helper: bin/sm2_decrypt_helper
+
+# License 核心程序：签名 / 验签 / 生成密钥对 / 自检
+license_core: bin/license_core
+
+# ----------- License 密钥 -----------
+license_core: bin/license_core
+
+# ---------- 一次性迁移工具（不进 all / 不进 install）----------
+#
+# ★ 这个工具内含 WBX1 旧主密钥，本身就是旧方案的安全缺陷。
+#
+# 故意不拼入默认构建与安装：
+#   - 它只能用于升级窗口的一次性迁移；
+#   - 迁移完成后必须删除二进制与源码；
+#   - 切勿打进客户发布包。
+#
+# 用法：make wbx-migrate（仅在升级构建时显式调用）
+wbx-migrate:
+	@echo "★ 注意：本产物内含旧主密钥，仅限升级窗口使用，迁移后请立即删除。"
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -o bin/wbx_migrate migrate/wbx_migrate.c $(LDFLAGS)
 
 # ---------- 编译期检查：只看 RPATH 字符串 ----------
 check: $(BINS)

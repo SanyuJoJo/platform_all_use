@@ -1,7 +1,10 @@
 // backend-go/internal/modules/tcps_proxy/errors.go
 package tcps_proxy
+
 import "fmt"
+
 type ErrCode int
+
 const (
 	ErrOK              ErrCode = 0
 	ErrInvalidParam    ErrCode = 40001
@@ -17,12 +20,15 @@ const (
 	ErrProtocolUnsup   ErrCode = 50006
 	ErrPermission      ErrCode = 50007
 	ErrBatchPartial    ErrCode = 50008
+	ErrLogRead         ErrCode = 50009
 )
+
 type APIError struct {
 	Code    ErrCode `json:"code"`
 	Message string  `json:"message"`
 	Detail  string  `json:"detail,omitempty"`
 }
+
 func (e *APIError) Error() string {
 	if e.Detail == "" {
 		return fmt.Sprintf("[%d] %s", e.Code, e.Message)

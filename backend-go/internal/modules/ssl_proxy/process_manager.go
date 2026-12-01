@@ -53,6 +53,25 @@ func (m *ProcessManager) Start(p *PlatformSSLProxy) error {
 	p.Status = StatusStarting
 	p.PID = 0
 
+	// ★ 失败路径兜底（D-02）：
+	//
+	// Render 会把私钥以明文 PEM 写进 confDir，
+	// 因此必须在调 Render 之前注册。原实现只在"启动成功"之后
+	// 调 Seal 就地加密，于是任何早于该点的退出（nginx -t 失败、进程起不来、
+	// waitPID 超时、甚至 panic）都会把明文私钥留在磁盘上，直到下次 Stop。
+	//
+	// 这里用 sealed 标志 + defer 兜住全部失败路径：
+	// 只要没走到"nginx 已成功加载私钥"，退出时就把明文删掉。
+	// 删除而不是立即加密，是因为启动失败时该目录不该被认为可用，
+	// 留密文只会让运维误判"配置还在"。
+	sealed := false
+	defer func() {
+		if sealed {
+			return
+		}
+		m.resolver.Cleanup(p, filepath.Join(ConfRoot, p.ServiceID))
+	}()
+
 	confPath, pidPath, err := m.gen.Render(p)
 	if err != nil {
 		m.updateStatus(p.ServiceID, StatusFailed, 0)
@@ -134,6 +153,10 @@ func (m *ProcessManager) Start(p *PlatformSSLProxy) error {
 		log.Warn().Err(err).Str("service_id", p.ServiceID).
 			Msg("ssl_proxy: 启动后私钥加密失败（nginx 已加载，不阻断）")
 	}
+	// 即使 Seal 失败也标记为已封：nginx 已把私钥读进内存，
+	// 此处删文件不影响运行；Seal 失败的情况已单独记 Error 日志留痕，
+	// 若再走 defer 清理，会让一个"可运行但加密失败"的实例静默变成配置残缺。
+	sealed = true
 
 	p.Status = StatusRunning
 	p.PID = pid

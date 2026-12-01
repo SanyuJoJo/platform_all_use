@@ -75,6 +75,12 @@ func (s *Service) Get(serviceID string) (*PlatformSSLProxy, error) {
 }
 
 func (s *Service) Create(req *ProxyCreateReq) (*PlatformSSLProxy, error) {
+	// ★ A-05：服务实例数配额校验。
+	// 按"已配置的代理数量"计（含已停用实例），而不是"运行中数量"，
+	// 否则用户可以通过反复停启绕过配额。
+	if err := s.checkCreateQuota(); err != nil {
+		return nil, err
+	}
 	if err := validateAddress("后端地址", req.BackendIP); err != nil {
 		return nil, err
 	}

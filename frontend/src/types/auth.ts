@@ -17,6 +17,7 @@ export interface User {
   status: number
   roles: UserRole[]
   permissions?: string[]
+  is_super_admin?: boolean
   created_at?: string
   updated_at?: string
 }
@@ -47,6 +48,10 @@ export interface Role {
   menuIds?: number[]
   /** 菜单数量（列表接口可选返回的轻量统计） */
   menuCount?: number
+  /** 该角色下用户数（详情接口返回；>0 时不可删除） */
+  userCount?: number
+  /** 受影响用户名预览（详情接口返回，最多 20 个） */
+  usernames?: string[]
   created_at?: string
   updated_at?: string
 }

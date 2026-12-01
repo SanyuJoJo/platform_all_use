@@ -85,24 +85,25 @@ func LoadUserPermissions(db *gorm.DB, userID uint) ([]string, error) {
 	return perms, nil
 }
 
-// IsAdminUser 判断用户是否属于 admin / super_admin 角色。
+// IsAdminUser 判断用户是否为显式标记的超管。
+//
+// 只认 auth_user.is_super_admin，不再用用户名 / 角色 code 兜底，
+// 这样运维可以真正撤销某个账号的超管权限。
 func IsAdminUser(db *gorm.DB, userID uint) bool {
-	var count int64
-	if err := db.Table("auth_user_role AS ur").
-		Joins("JOIN auth_role AS r ON r.id = ur.role_id").
-		Where("ur.user_id = ? AND r.code IN ?", userID, []string{"admin", "super_admin"}).
-		Count(&count).Error; err == nil && count > 0 {
-		return true
-	}
-	var username string
+	var flag bool
 	if err := db.Model(&models.User{}).
 		Where("id = ?", userID).
-		Pluck("username", &username).Error; err == nil {
-		if username == "admin" {
-			return true
-		}
+		Pluck("is_super_admin", &flag).Error; err != nil {
+		return false
 	}
-	return false
+	return flag
+}
+
+// SetAdminUser 设置/撤销用户的超管标记（运维与测试使用）。
+func SetAdminUser(db *gorm.DB, userID uint, isSuperAdmin bool) error {
+	return db.Model(&models.User{}).
+		Where("id = ?", userID).
+		Update("is_super_admin", isSuperAdmin).Error
 }
 
 // ExpandMenuIDs 从勾选的菜单出发，计算所有相关的菜单 ID。
@@ -117,10 +118,11 @@ func IsAdminUser(db *gorm.DB, userID uint) bool {
 //     **向上不展开祖先的其他子孙**，避免"勾一个叶子节点扩散到整个树"的权限泄漏。
 //
 // 设计意图：
-//   管理员勾选菜单时，语义是"授予该菜单自身的权限"。
-//   要"页面可见 + 该页所有按钮可用"，需同时勾选页面（C）及其下所有按钮（F）。
-//   这避免了"勾 C 自动获得所有 F"导致无法实现"只读角色"
-//   （只有 view 没有编辑/删除按钮）。
+//
+//	管理员勾选菜单时，语义是"授予该菜单自身的权限"。
+//	要"页面可见 + 该页所有按钮可用"，需同时勾选页面（C）及其下所有按钮（F）。
+//	这避免了"勾 C 自动获得所有 F"导致无法实现"只读角色"
+//	（只有 view 没有编辑/删除按钮）。
 //
 // 若前端希望"勾 C 时自动勾选所有 F"作为 UX 增强，应在树形组件层面处理
 // （el-tree 的 check-strictly=false 级联），后端语义保持精确。

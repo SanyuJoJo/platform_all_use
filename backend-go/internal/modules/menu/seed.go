@@ -2,6 +2,7 @@
 package menu
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -107,7 +108,7 @@ type seedMenuEntry struct {
 //   - C 菜单 component：相对子应用 src/views/ 的路径，**不带 views/ 前缀**，
 //     子应用 resolveView 会自行拼 `../views/${component}.vue`；
 //     举例：
-//     license     : license/index   → ../views/license/index.vue
+//     license     : license/client/index → ../views/license/client/index.vue
 //     media:list  : media/index     → ../views/media/index.vue
 //     media:live  : live/index      → ../views/live/index.vue
 //   - F 按钮：path 留空（不参与路由），perms 为按钮权限码；
@@ -130,16 +131,57 @@ var seedMenuEntries = []seedMenuEntry{
 		MenuName: "模块管理", Name: "ModuleManager", MicroApp: "module_manager",
 		OrderNum: 3, Path: "/modules", Component: "modules/index",
 		MenuType: "C", Icon: "Grid", ModuleID: "module_manager",
+		Perms: "module_manager:module:view",
 	}},
 	{ParentChain: "", Menu: models.Menu{
-		MenuName: "日志审计", Name: "AuditLog", MicroApp: "audit_log",
-		OrderNum: 4, Path: "/audit-logs", Component: "logs/index",
-		MenuType: "C", Icon: "Document", ModuleID: "audit_log",
+		// 日志管理是目录：四类日志各自一个菜单，避免一个页面塞四个数据源。
+		MenuName: "日志管理", Name: "LogCenter", MicroApp: "main",
+		OrderNum: 4, Path: "/logs", Component: "",
+		MenuType: "M", Icon: "Document", ModuleID: "audit_log",
+	}},
+	{ParentChain: "日志管理", Menu: models.Menu{
+		MenuName: "应用日志", Name: "LogApp", MicroApp: "main",
+		OrderNum: 1, Path: "/logs/app", Component: "logs/app/index",
+		MenuType: "C", Icon: "LogoGithub", ModuleID: "audit_log",
+		Perms: "audit_log:log:view",
+	}},
+	{ParentChain: "日志管理", Menu: models.Menu{
+		MenuName: "审计日志", Name: "LogAudit", MicroApp: "main",
+		OrderNum: 2, Path: "/logs/audit", Component: "logs/audit/index",
+		MenuType: "C", Icon: "FileWord", ModuleID: "audit_log",
+		Perms: "audit_log:log:view",
+	}},
+	{ParentChain: "日志管理", Menu: models.Menu{
+		MenuName: "SSL 代理日志", Name: "LogSSL", MicroApp: "main",
+		OrderNum: 3, Path: "/logs/ssl", Component: "logs/ssl/index",
+		MenuType: "C", Icon: "Internet", ModuleID: "ssl_proxy",
+		Perms: "ssl_proxy:proxy:logs",
+	}},
+	{ParentChain: "日志管理", Menu: models.Menu{
+		MenuName: "TCPS 代理日志", Name: "LogTCPS", MicroApp: "main",
+		OrderNum: 4, Path: "/logs/tcps", Component: "logs/tcps/index",
+		MenuType: "C", Icon: "Swap", ModuleID: "ssl_proxy",
+		Perms: "ssl_proxy:tcps:logs",
 	}},
 	{ParentChain: "", Menu: models.Menu{
-		MenuName: "License 管理", Name: "License", MicroApp: "license",
-		OrderNum: 5, Path: "/licenses", Component: "license/index",
-		MenuType: "C", Icon: "Key", ModuleID: "license",
+		// License 拆成"客户端 / 服务端"两个菜单：
+		//   客户端 = 本机授权状态、导入、下载申请文件；
+		//   服务端 = 签发/续期/吊销。
+		MenuName: "License 管理", Name: "License", MicroApp: "main",
+		OrderNum: 5, Path: "/license", Component: "",
+		MenuType: "M", Icon: "Key", ModuleID: "license",
+	}},
+	{ParentChain: "License 管理", Menu: models.Menu{
+		MenuName: "License 客户端", Name: "LicenseClient", MicroApp: "main",
+		OrderNum: 1, Path: "/license/client", Component: "license/client/index",
+		MenuType: "C", Icon: "Desktop", ModuleID: "license",
+		Perms: "license:license:view",
+	}},
+	{ParentChain: "License 管理", Menu: models.Menu{
+		MenuName: "License 服务端", Name: "LicenseServer", MicroApp: "main",
+		OrderNum: 2, Path: "/license/server", Component: "license/server/index",
+		MenuType: "C", Icon: "Cloud", ModuleID: "license",
+		Perms: "license:center:manage",
 	}},
 	{ParentChain: "", Menu: models.Menu{
 		MenuName: "安全管理", Name: "Security", MicroApp: "crypto_console",
@@ -154,28 +196,50 @@ var seedMenuEntries = []seedMenuEntry{
 		MenuName: "用户管理", Name: "SystemUsers", MicroApp: "auth",
 		OrderNum: 1, Path: "/system/users", Component: "system/user/index",
 		MenuType: "C", Icon: "User", ModuleID: "auth",
-		Perms: "auth:user:list",
+		Perms: "auth:user:view",
 	}},
 	{ParentChain: "系统管理", Menu: models.Menu{
 		MenuName: "角色管理", Name: "SystemRoles", MicroApp: "auth",
 		OrderNum: 2, Path: "/system/roles", Component: "system/role/index",
 		MenuType: "C", Icon: "UserFilled", ModuleID: "auth",
-		Perms: "auth:role:list",
+		Perms: "auth:role:view",
 	}},
 	{ParentChain: "系统管理", Menu: models.Menu{
-		MenuName: "权限管理", Name: "SystemPermissions", MicroApp: "auth",
+		MenuName: "权限管理", Name: "SystemPermissions", MicroApp: "main",
 		OrderNum: 3, Path: "/system/permissions", Component: "system/permission/index",
 		MenuType: "C", Icon: "Key", ModuleID: "auth",
-		Perms: "auth:permission:list",
+		Perms: "auth:permission:view",
 	}},
 	{ParentChain: "系统管理", Menu: models.Menu{
 		MenuName: "菜单管理", Name: "SystemMenus", MicroApp: "auth",
 		OrderNum: 4, Path: "/system/menus", Component: "system/menu/index",
 		MenuType: "C", Icon: "Menu", ModuleID: "auth",
-		Perms: "auth:menu:list",
+		Perms: "auth:menu:view",
 	}},
 
-	// 系统升级（v1.9）
+	{ParentChain: "\u7cfb\u7edf\u7ba1\u7406", Menu: models.Menu{
+		MenuName: "\u8def\u7531\u6743\u9650", Name: "SystemRoutePerm", MicroApp: "auth",
+		OrderNum: 6, Path: "/system/route-perms", Component: "system/route-perm/index",
+		MenuType: "C", Icon: "Lock", ModuleID: "auth",
+		Perms: "auth:route_perm:view",
+	}},
+	{ParentChain: "\u7cfb\u7edf\u7ba1\u7406/\u8def\u7531\u6743\u9650", Menu: models.Menu{
+		MenuName: "\u65b0\u589e\u8def\u7531\u6743\u9650", Name: "RoutePermCreate", MicroApp: "auth",
+		OrderNum: 1, MenuType: "F", ModuleID: "auth",
+		Perms: "auth:route_perm:create",
+	}},
+	{ParentChain: "\u7cfb\u7edf\u7ba1\u7406/\u8def\u7531\u6743\u9650", Menu: models.Menu{
+		MenuName: "\u4fee\u6539\u8def\u7531\u6743\u9650", Name: "RoutePermUpdate", MicroApp: "auth",
+		OrderNum: 2, MenuType: "F", ModuleID: "auth",
+		Perms: "auth:route_perm:update",
+	}},
+	{ParentChain: "\u7cfb\u7edf\u7ba1\u7406/\u8def\u7531\u6743\u9650", Menu: models.Menu{
+		MenuName: "\u5220\u9664\u8def\u7531\u6743\u9650", Name: "RoutePermDelete", MicroApp: "auth",
+		OrderNum: 3, MenuType: "F", ModuleID: "auth",
+		Perms: "auth:route_perm:delete",
+	}},
+
+	// \u7cfb\u7edf\u5347\u7ea7\uff08v1.9\uff09
 	{ParentChain: "系统管理", Menu: models.Menu{
 		MenuName: "系统升级", Name: "SystemUpgrade", MicroApp: "auth",
 		OrderNum: 5, Path: "/system/upgrade", Component: "system/upgrade/index",
@@ -272,8 +336,8 @@ var seedMenuEntries = []seedMenuEntry{
 	// ========================================================================
 	// 日志审计 按钮
 	// ========================================================================
-	{ParentChain: "日志审计", Menu: models.Menu{
-		MenuName: "导出日志", Name: "AuditLogExport", MicroApp: "audit_log",
+	{ParentChain: "日志管理", Menu: models.Menu{
+		MenuName: "导出日志", Name: "AuditLogExport", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "audit_log",
 		Perms: "audit_log:log:export",
 	}},
@@ -282,9 +346,15 @@ var seedMenuEntries = []seedMenuEntry{
 	// License 管理 按钮
 	// ========================================================================
 	{ParentChain: "License 管理", Menu: models.Menu{
-		MenuName: "管理 License", Name: "LicenseManage", MicroApp: "license",
+		MenuName: "管理 License", Name: "LicenseManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "license",
 		Perms: "license:license:create",
+	}},
+	{ParentChain: "License 管理", Menu: models.Menu{
+		// 签发中心入口权限：与"导入 License"分开，签发能生成新授权，风险更高。
+		MenuName: "签发 License", Name: "LicenseIssue", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "license",
+		Perms: "license:center:manage",
 	}},
 
 	// ========================================================================
@@ -437,6 +507,18 @@ var seedMenuEntries = []seedMenuEntry{
 	}},
 
 	// ========================================================================
+	// 证书运维 通用按钮
+	//
+	// CA / CRL / 密钥页面通过 /crypto/operations/:id 执行写操作，
+	// 这里提供一个可勾选的执行权限，避免非管理员勾选页面后仍 403。
+	// ========================================================================
+	{ParentChain: "安全管理/证书运维", Menu: models.Menu{
+		MenuName: "执行密码操作", Name: "CryptoOperationExecute", MicroApp: "crypto_console",
+		OrderNum: 80, MenuType: "F", ModuleID: "crypto",
+		Perms: "crypto_console:operation:execute",
+	}},
+
+	// ========================================================================
 	// 业务管理 子菜单（跨模块挂载）
 	// ========================================================================
 	{ParentChain: "安全管理/业务管理", Menu: models.Menu{
@@ -580,6 +662,33 @@ var seedMenuEntries = []seedMenuEntry{
 		MenuType: "C", Icon: "Pulse", ModuleID: "media",
 		Perms: "media:live:play",
 	}},
+
+	// ========================================================================
+	// 音视频管理 按钮
+	//
+	// 与 media/live 后端 RequirePermission 一一对应，
+	// 否则角色勾选页面后仍无法上传/删除/推流。
+	// ========================================================================
+	{ParentChain: "音视频管理/媒体库", Menu: models.Menu{
+		MenuName: "上传媒体", Name: "MediaUpload", MicroApp: "media",
+		OrderNum: 1, MenuType: "F", ModuleID: "media",
+		Perms: "media:media:upload",
+	}},
+	{ParentChain: "音视频管理/媒体库", Menu: models.Menu{
+		MenuName: "删除媒体", Name: "MediaDelete", MicroApp: "media",
+		OrderNum: 2, MenuType: "F", ModuleID: "media",
+		Perms: "media:media:delete",
+	}},
+	{ParentChain: "音视频管理/直播管理", Menu: models.Menu{
+		MenuName: "创建推流", Name: "LivePush", MicroApp: "media",
+		OrderNum: 1, MenuType: "F", ModuleID: "media",
+		Perms: "media:live:push",
+	}},
+	{ParentChain: "音视频管理/直播管理", Menu: models.Menu{
+		MenuName: "停止推流", Name: "LiveStop", MicroApp: "media",
+		OrderNum: 2, MenuType: "F", ModuleID: "media",
+		Perms: "media:live:stop",
+	}},
 }
 
 // seedPermissions 菜单管理相关权限码，需在 auth.EnsureAuthSeedData 之后调用。
@@ -588,11 +697,11 @@ var seedMenuEntries = []seedMenuEntry{
 // 其它业务模块的权限码（如 ssl_proxy:tcps:*、media:media:*）在各自模块的
 // seed 文件里（media.EnsureSeedData / ssl_proxy.EnsureSeedData 等）。
 var seedPermissions = []models.Permission{
-	{Code: "auth:menu:list", Name: "菜单查询", ModuleID: "auth", Resource: "menu", Action: "list"},
+	{Code: "auth:menu:view", Name: "菜单查询", ModuleID: "auth", Resource: "menu", Action: "view"},
 	{Code: "auth:menu:create", Name: "菜单新增", ModuleID: "auth", Resource: "menu", Action: "create"},
 	{Code: "auth:menu:update", Name: "菜单修改", ModuleID: "auth", Resource: "menu", Action: "update"},
 	{Code: "auth:menu:delete", Name: "菜单删除", ModuleID: "auth", Resource: "menu", Action: "delete"},
-	{Code: "auth:route_perm:list", Name: "路由权限查询", ModuleID: "auth", Resource: "route_perm", Action: "list"},
+	{Code: "auth:route_perm:view", Name: "路由权限查询", ModuleID: "auth", Resource: "route_perm", Action: "view"},
 	{Code: "auth:route_perm:create", Name: "路由权限新增", ModuleID: "auth", Resource: "route_perm", Action: "create"},
 	{Code: "auth:route_perm:update", Name: "路由权限修改", ModuleID: "auth", Resource: "route_perm", Action: "update"},
 	{Code: "auth:route_perm:delete", Name: "路由权限删除", ModuleID: "auth", Resource: "route_perm", Action: "delete"},
@@ -603,16 +712,22 @@ var seedPermissions = []models.Permission{
 // 顺序约束：seedMenuEntries 中父节点必须先于子节点，
 // 这样 resolveParentChain 解析链时父节点已存在于数据库。
 //
-// 幂等：按 (parent_id, menu_name) 判重，已存在则跳过。
-// 注意：判重不更新已存在记录的字段，所以历史错误数据（如 component
-// 带 views/ 前缀、path 带 /{microApp} 前缀）需要手工 UPDATE 修复，
-// 详见联调步骤中的"修复历史数据"一节。
+// 幂等：按 (parent_id, menu_name) upsert。
+//   - 已存在且种子字段一致 → 不改动；
+//   - 已存在但种子字段不一致 → 只更新种子拥有字段；
+//   - visible / status / orderNum / remark 永远不被种子覆盖。
+//
+// ★ 历史背景：原实现是"已存在就跳过"，导致改种子的修正对老库完全无效
+// （例如 component 带 views/ 前缀、path 带 /{microApp} 前缀这类历史脏数据，
+// 以前必须手工 UPDATE 才能修，现在重启即自动纠正）。
 func EnsureMenuSeedData(db *gorm.DB) error {
 	if err := ensurePermissions(db); err != nil {
 		return err
 	}
 	now := time.Now()
 
+	stats := SeedStats{}
+	skipped := 0
 	for _, entry := range seedMenuEntries {
 		parentID, ok := resolveParentChain(db, entry.ParentChain)
 		if !ok {
@@ -620,16 +735,33 @@ func EnsureMenuSeedData(db *gorm.DB) error {
 				Str("parent_chain", entry.ParentChain).
 				Str("menu_name", entry.Menu.MenuName).
 				Msg("父菜单链不存在，跳过该菜单种子")
+			skipped++
 			continue
 		}
 		m := entry.Menu
 		m.ParentID = parentID
-		if err := ensureOneMenu(db, &m, now); err != nil {
+		action, err := upsertOneMenu(db, &m, now)
+		if err != nil {
 			return err
+		}
+		switch action {
+		case SeedCreated:
+			stats.Created++
+		case SeedUpdated:
+			stats.Updated++
+		default:
+			stats.Unchanged++
 		}
 	}
 
-	log.Info().Msg("菜单种子数据已就绪")
+	// 输出差异报告：日志里能直接看出"这次升级动了哪些菜单"，
+	// 而不是只有一句"就绪"。
+	log.Info().
+		Int("created", stats.Created).
+		Int("updated", stats.Updated).
+		Int("unchanged", stats.Unchanged).
+		Int("skipped", skipped).
+		Msg("菜单种子已就绪（upsert）")
 	return nil
 }
 
@@ -674,32 +806,190 @@ func ensurePermissions(db *gorm.DB) error {
 	return nil
 }
 
-// ensureOneMenu 按 (parent_id, menu_name) 判重插入。
+// SeedAction 种子对单个条目的处理结果。
+type SeedAction string
+
+const (
+	// SeedCreated 新建。
+	SeedCreated SeedAction = "created"
+	// SeedUpdated 已存在且字段有变化，已更新。
+	SeedUpdated SeedAction = "updated"
+	// SeedUnchanged 已存在且无需变更。
+	SeedUnchanged SeedAction = "unchanged"
+)
+
+// SeedStats 菜单种子的执行统计。
+type SeedStats struct {
+	Created   int
+	Updated   int
+	Unchanged int
+}
+
+// menuOwnedUpdates 计算"种子拥有字段"的差异。
 //
-// 已存在则跳过（不更新任何字段），因此结构性变更需手工 UPDATE 或清表重建。
-// F 类型节点的 path 留空，perms 为按钮权限码。
-func ensureOneMenu(db *gorm.DB, m *models.Menu, now time.Time) error {
+// 只覆盖代码定义的结构字段，绝不包含 visible / status / orderNum / remark
+// —— 那是运维在现场调优的东西，重启被覆盖会直接改变客户看到的界面。
+//
+// 同一个函数被 upsertOneMenu 与 DryRunMenuSeed 共用，
+// 目的就是让"实际写入"和"差异报告"永远不会各算一套。
+func menuOwnedUpdates(exist models.Menu, m models.Menu) map[string]interface{} {
+	updates := map[string]interface{}{}
+	if m.Name != "" && exist.Name != m.Name {
+		updates["name"] = m.Name
+	}
+	if m.MicroApp != "" && exist.MicroApp != m.MicroApp {
+		updates["micro_app"] = m.MicroApp
+	}
+	if exist.Path != m.Path {
+		updates["path"] = m.Path
+	}
+	if exist.Component != m.Component {
+		updates["component"] = m.Component
+	}
+	if exist.Query != m.Query {
+		updates["query"] = m.Query
+	}
+	if exist.MenuType != m.MenuType {
+		updates["menu_type"] = m.MenuType
+	}
+	if exist.Perms != m.Perms {
+		updates["perms"] = m.Perms
+	}
+	if m.Icon != "" && exist.Icon != m.Icon {
+		updates["icon"] = m.Icon
+	}
+	if exist.ModuleID != m.ModuleID {
+		updates["module_id"] = m.ModuleID
+	}
+	return updates
+}
+
+// MenuSeedDiff 一条菜单种子与库中现状的差异。
+type MenuSeedDiff struct {
+	// Action created=库里没有，updated=有但字段不同。
+	Action SeedAction
+	// ParentID / MenuName 定位该菜单（与 upsert 的判重键一致）。
+	ParentID uint
+	MenuName string
+	Path     string
+	// Fields 将被写入的列名（已排序，便于稳定比较）。
+	Fields []string
+}
+
+// DryRunMenuSeed 只读比对菜单种子与库中现状，**不写任何数据**。
+//
+// 用途：升级前先看"这次会改哪些菜单"，避免升级后才发现界面变了。
+// 与线上 upsert 共用 menuOwnedUpdates，因此报告与实际写入一致。
+func DryRunMenuSeed(db *gorm.DB) ([]MenuSeedDiff, error) {
+	var out []MenuSeedDiff
+	for _, entry := range seedMenuEntries {
+		parentID, ok := resolveParentChain(db, entry.ParentChain)
+		if !ok {
+			// 父链缺失通常意味着这是空库（还没建父菜单），
+			// 此时报告几千条 created 没有意义，跳过。
+			continue
+		}
+		m := entry.Menu
+		m.ParentID = parentID
+
+		var exist models.Menu
+		err := db.Where("parent_id = ? AND menu_name = ?", m.ParentID, m.MenuName).
+			First(&exist).Error
+		if err == gorm.ErrRecordNotFound {
+			out = append(out, MenuSeedDiff{
+				Action:   SeedCreated,
+				ParentID: m.ParentID,
+				MenuName: m.MenuName,
+				Path:     m.Path,
+			})
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		updates := menuOwnedUpdates(exist, m)
+		if len(updates) == 0 {
+			continue
+		}
+		out = append(out, MenuSeedDiff{
+			Action:   SeedUpdated,
+			ParentID: m.ParentID,
+			MenuName: m.MenuName,
+			Path:     m.Path,
+			Fields:   sortedKeys(updates),
+		})
+	}
+	return out, nil
+}
+
+func sortedKeys(m map[string]interface{}) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// upsertOneMenu 按 (parent_id, menu_name) upsert 单个菜单。
+//
+// ★ 为什么要 upsert：原实现是"存在就跳过"，导致**改了种子对已有库完全无效**。
+// 就曾经因为这个机制，权限码修正了但老库没变，表现为"登录正常、点进去 403"。
+//
+// 字段归属（关键）：
+//
+//   - 种子拥有：name / microApp / path / component / query /
+//     menuType / perms / icon / moduleId
+//     —— 这些是"代码定义的结构"，必须跟随代码变化；
+//
+//     ★ isFrame / isCache 不在其中：种子里这两个字段从不赋值（恒为 0），
+//     而表结构默认 is_frame=1。GORM 插入零值时会跳过带 default 的列，
+//     库里实际是 1 —— 若把 0 当作"种子权威值"，每次重启都会把 77 条菜单
+//     的 is_frame 改写成 0，等于凭空改动客户配置。
+//
+//   - 运维拥有：visible / status / orderNum / remark
+//     —— 这些是"现场调优"，重启不应被覆盖。
+//
+// 返回本次对该条目的处理结果。
+func upsertOneMenu(db *gorm.DB, m *models.Menu, now time.Time) (SeedAction, error) {
 	var exist models.Menu
 	err := db.Where("parent_id = ? AND menu_name = ?", m.ParentID, m.MenuName).
 		First(&exist).Error
-	if err == nil {
-		return nil
+
+	if err == gorm.ErrRecordNotFound {
+		if m.Icon == "" {
+			m.Icon = "#"
+		}
+		if m.Name == "" {
+			m.Name = deriveRouteName(m.Path, 0)
+		}
+		if m.MicroApp == "" {
+			m.MicroApp = "main"
+		}
+		m.CreateBy = "system"
+		m.CreateTime = now
+		m.UpdateBy = "system"
+		m.UpdateTime = now
+		if err := db.Create(m).Error; err != nil {
+			return "", err
+		}
+		return SeedCreated, nil
 	}
-	if err != gorm.ErrRecordNotFound {
-		return err
+	if err != nil {
+		return "", err
 	}
-	if m.Icon == "" {
-		m.Icon = "#"
+
+	updates := menuOwnedUpdates(exist, *m)
+
+	if len(updates) == 0 {
+		return SeedUnchanged, nil
 	}
-	if m.Name == "" {
-		m.Name = deriveRouteName(m.Path, 0)
+
+	updates["update_by"] = "system"
+	updates["update_time"] = now
+	if err := db.Model(&models.Menu{}).Where("id = ?", exist.ID).
+		Updates(updates).Error; err != nil {
+		return "", err
 	}
-	if m.MicroApp == "" {
-		m.MicroApp = "main"
-	}
-	m.CreateBy = "system"
-	m.CreateTime = now
-	m.UpdateBy = "system"
-	m.UpdateTime = now
-	return db.Create(m).Error
+	return SeedUpdated, nil
 }

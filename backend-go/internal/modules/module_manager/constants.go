@@ -9,7 +9,7 @@ var CORE_MODULE_IDS = map[string]struct{}{
 	"license":        {},
 	"crypto_console": {},
 	"ssl_proxy":      {},
-	"media":          {},  // ★ 新增：音视频管理（基础设施，视为核心）
+	"media":          {}, // ★ 新增：音视频管理（基础设施，视为核心）
 }
 
 // ZIP 安全默认值（可被 settings 覆盖）。
@@ -62,7 +62,7 @@ var CoreModules = []CoreModuleSeed{
 		EntryFrontend: nil,
 		Manifest: map[string]interface{}{
 			"id": "platform", "name": "平台基础", "version": "1.0.0",
-			"description": "平台核心功能",
+			"description":  "平台核心功能",
 			"dependencies": []interface{}{},
 			"permissions":  []interface{}{},
 			"menus": []interface{}{
@@ -83,7 +83,7 @@ var CoreModules = []CoreModuleSeed{
 		EntryFrontend: strPtr("/sub-apps/auth/"),
 		Manifest: map[string]interface{}{
 			"id": "auth", "name": "认证授权", "version": "1.0.0",
-			"description": "用户管理、角色管理、权限管理",
+			"description":  "用户管理、角色管理、权限管理",
 			"dependencies": []interface{}{},
 			"permissions":  []interface{}{},
 			"menus": []interface{}{
@@ -122,7 +122,7 @@ var CoreModules = []CoreModuleSeed{
 		EntryFrontend: strPtr("/sub-apps/module-manager/"),
 		Manifest: map[string]interface{}{
 			"id": "module_manager", "name": "模块管理", "version": "1.0.0",
-			"description": "管理已安装模块的生命周期",
+			"description":  "管理已安装模块的生命周期",
 			"dependencies": []interface{}{},
 			"permissions":  []interface{}{},
 			"menus": []interface{}{
@@ -143,15 +143,33 @@ var CoreModules = []CoreModuleSeed{
 		EntryFrontend: strPtr("/sub-apps/audit-log/"),
 		Manifest: map[string]interface{}{
 			"id": "audit_log", "name": "日志审计", "version": "1.0.0",
-			"description": "记录和查看系统操作日志",
+			"description":  "记录和查看系统操作日志",
 			"dependencies": []interface{}{"auth"},
 			"permissions":  []interface{}{},
 			"menus": []interface{}{
 				map[string]interface{}{
-					"id": "audit_log:dashboard", "parent_id": nil, "title": "日志审计",
-					"icon": "Document", "path": "/logs",
-					"component":  "views/logs/index.vue",
+					"id": "audit_log:app", "parent_id": nil, "title": "应用日志",
+					"icon": "LogoGithub", "path": "/logs/app",
+					"component":  "views/logs/app/index.vue",
 					"permission": "audit_log:log:view", "order": 40,
+				},
+				map[string]interface{}{
+					"id": "audit_log:audit", "parent_id": nil, "title": "审计日志",
+					"icon": "FileWord", "path": "/logs/audit",
+					"component":  "views/logs/audit/index.vue",
+					"permission": "audit_log:log:view", "order": 41,
+				},
+				map[string]interface{}{
+					"id": "audit_log:ssl", "parent_id": nil, "title": "SSL 代理日志",
+					"icon": "Internet", "path": "/logs/ssl",
+					"component":  "views/logs/ssl/index.vue",
+					"permission": "ssl_proxy:proxy:logs", "order": 42,
+				},
+				map[string]interface{}{
+					"id": "audit_log:tcps", "parent_id": nil, "title": "TCPS 代理日志",
+					"icon": "Swap", "path": "/logs/tcps",
+					"component":  "views/logs/tcps/index.vue",
+					"permission": "ssl_proxy:tcps:logs", "order": 43,
 				},
 			},
 		},
@@ -164,15 +182,21 @@ var CoreModules = []CoreModuleSeed{
 		EntryFrontend: strPtr("/sub-apps/license/"),
 		Manifest: map[string]interface{}{
 			"id": "license", "name": "License 管理", "version": "1.0.0",
-			"description": "License 导入、激活、状态查询",
+			"description":  "License 导入、激活、状态查询",
 			"dependencies": []interface{}{"auth"},
 			"permissions":  []interface{}{},
 			"menus": []interface{}{
 				map[string]interface{}{
-					"id": "license:dashboard", "parent_id": nil, "title": "License 管理",
-					"icon": "Key", "path": "/status",
-					"component":  "views/license/index.vue",
+					"id": "license:client", "parent_id": nil, "title": "License 客户端",
+					"icon": "Desktop", "path": "/license/client",
+					"component":  "views/license/client/index.vue",
 					"permission": "license:license:view", "order": 50,
+				},
+				map[string]interface{}{
+					"id": "license:server", "parent_id": nil, "title": "License 服务端",
+					"icon": "Cloud", "path": "/license/server",
+					"component":  "views/license/server/index.vue",
+					"permission": "license:center:manage", "order": 51,
 				},
 			},
 		},

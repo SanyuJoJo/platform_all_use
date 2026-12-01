@@ -2,47 +2,59 @@
 package tcps_proxy
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	"backend-go/internal/exception"
+	"backend-go/internal/loghub"
+	"backend-go/internal/middleware"
 	"backend-go/internal/response"
 )
 
 // Handler TCPS 代理 HTTP 处理器。
 type Handler struct {
 	svc *Service
+	// logRoot 代理日志根目录（测试可替换，生产用 LogRoot()）。
+	logRoot string
 }
 
 // NewHandler 构造 TCPS 代理处理器。
 func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+	return &Handler{svc: svc, logRoot: LogRoot()}
 }
 
 // Register 注册 TCPS 代理路由（挂在受保护的 group 下）。
 func (h *Handler) Register(group *gin.RouterGroup) {
 	g := group.Group("/tcps-proxies")
-	g.GET("", h.List)
-	g.POST("", h.Create)
-	g.GET("/:id", h.Get)
-	g.PUT("/:id", h.Update)
-	g.DELETE("/:id", h.Delete)
+	g.GET("", middleware.RequirePermission("ssl_proxy:tcps:view"), h.List)
+	g.POST("", middleware.RequirePermission("ssl_proxy:tcps:create"), h.Create)
+	g.GET("/:id", middleware.RequirePermission("ssl_proxy:tcps:view"), h.Get)
+	g.PUT("/:id", middleware.RequirePermission("ssl_proxy:tcps:update"), h.Update)
+	g.DELETE("/:id", middleware.RequirePermission("ssl_proxy:tcps:delete"), h.Delete)
 
-	g.POST("/:id/start", h.Start)
-	g.POST("/:id/stop", h.Stop)
-	g.POST("/:id/restart", h.Restart)
+	g.POST("/:id/start", middleware.RequirePermission("ssl_proxy:tcps:start"), h.Start)
+	g.POST("/:id/stop", middleware.RequirePermission("ssl_proxy:tcps:stop"), h.Stop)
+	g.POST("/:id/restart", middleware.RequirePermission("ssl_proxy:tcps:start"), h.Restart)
 
-	g.POST("/check-port", h.CheckPort)
-	g.GET("/:id/config", h.GetConfig)
-	g.GET("/:id/logs", h.GetLogs)
+	g.POST("/check-port", middleware.RequirePermission("ssl_proxy:tcps:view"), h.CheckPort)
+	g.GET("/:id/config", middleware.RequirePermission("ssl_proxy:tcps:config"), h.GetConfig)
 
-	g.POST("/batch/start", h.BatchStart)
-	g.POST("/batch/stop", h.BatchStop)
+	// 日志：查看 / 下载 / 实时跟随（复用同一个权限码）
+	g.GET("/logs/sources", middleware.RequirePermission("ssl_proxy:tcps:logs"), h.LogSources)
+	g.GET("/:id/logs", middleware.RequirePermission("ssl_proxy:tcps:logs"), h.GetLogs)
+	g.GET("/:id/logs/download", middleware.RequirePermission("ssl_proxy:tcps:logs"), h.DownloadLogs)
+	g.GET("/:id/logs/stream", middleware.RequirePermission("ssl_proxy:tcps:logs"), h.StreamLogs)
 
-	g.GET("/available-certs", h.ListAvailableCerts)
+	g.POST("/batch/start", middleware.RequirePermission("ssl_proxy:tcps:start"), h.BatchStart)
+	g.POST("/batch/stop", middleware.RequirePermission("ssl_proxy:tcps:stop"), h.BatchStop)
+
+	g.GET("/available-certs", middleware.RequirePermission("ssl_proxy:tcps:view"), h.ListAvailableCerts)
 }
 
 // =============================================================================
@@ -75,6 +87,12 @@ func httpStatus(code ErrCode) int {
 func toAPIError(err error) *APIError {
 	if ae, ok := err.(*APIError); ok {
 		return ae
+	}
+	// 平台级错误（License 配额/授权拒绝等）保留原始错误码，
+	// 避免被统一成 50000 而丢失语义。
+	var pe *exception.PlatformError
+	if errors.As(err, &pe) {
+		return &APIError{Code: ErrCode(pe.Code), Message: pe.Message}
 	}
 	return newErr(50000, err.Error(), "")
 }
@@ -220,28 +238,81 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	respond(c, nil, gin.H{"kv": kv, "nginx": nginx})
 }
 
-// GetLogs 查看日志（tail N 行）。
-func (h *Handler) GetLogs(c *gin.Context) {
-	id := c.Param("id")
-	tail, _ := strconv.Atoi(c.DefaultQuery("tail", "200"))
-	if tail <= 0 || tail > 2000 {
-		tail = 200
-	}
-	p, err := h.svc.Get(id)
+// logTarget 解析并校验"服务 + 日志种类"对应的文件路径。
+//
+// 统一走 loghub.Path：kind 只能是 access/error，
+// serviceID 需通过白名单正则与根目录越界校验。
+func (h *Handler) logTarget(c *gin.Context) (string, loghub.Kind, loghub.ReadOptions, error) {
+	kind, err := loghub.ParseKind(c.DefaultQuery("kind", string(loghub.KindError)))
 	if err != nil {
-		respond(c, toAPIError(err), nil)
+		return "", "", loghub.ReadOptions{}, err
+	}
+	path, err := loghub.Path(h.logRoot, c.Param("id"), kind)
+	if err != nil {
+		return "", "", loghub.ReadOptions{}, err
+	}
+
+	limit := loghub.DefaultLimit
+	if v := c.Query("tail"); v != "" {
+		if n, convErr := strconv.Atoi(v); convErr == nil {
+			limit = n
+		}
+	}
+
+	opt := loghub.ReadOptions{
+		Keyword: strings.TrimSpace(c.Query("keyword")),
+		Level:   c.Query("level"),
+		Limit:   limit,
+	}
+	return path, kind, opt, nil
+}
+
+// LogSources 列出有日志的服务。
+func (h *Handler) LogSources(c *gin.Context) {
+	respond(c, nil, gin.H{
+		"root":  h.logRoot,
+		"files": loghub.List(h.logRoot),
+	})
+}
+
+// GetLogs 查看日志尾部，支持 kind / keyword / level / tail。
+func (h *Handler) GetLogs(c *gin.Context) {
+	path, kind, opt, err := h.logTarget(c)
+	if err != nil {
+		respond(c, newErr(ErrInvalidParam, "参数错误", err.Error()), nil)
 		return
 	}
-	logPath := ""
-	if p.LogDir != "" {
-		logPath = filepath.Join(p.LogDir, "error.log")
+	res, err := loghub.ReadFile(path, kind, opt)
+	if err != nil {
+		respond(c, newErr(ErrLogRead, "读取日志失败", err.Error()), nil)
+		return
 	}
-	content, msg := readLastLines(logPath, tail)
-	respond(c, nil, gin.H{
-		"path":    logPath,
-		"content": content,
-		"message": msg,
-	})
+	respond(c, nil, res)
+}
+
+// DownloadLogs 下载完整日志文件（GET + /download 会被审计中间件记录）。
+func (h *Handler) DownloadLogs(c *gin.Context) {
+	path, kind, _, err := h.logTarget(c)
+	if err != nil {
+		respond(c, newErr(ErrInvalidParam, "参数错误", err.Error()), nil)
+		return
+	}
+	if st, statErr := os.Stat(path); statErr != nil || st.IsDir() {
+		respond(c, newErr(ErrNotFound, "日志文件不存在", path), nil)
+		return
+	}
+	name := fmt.Sprintf("tcps-%s-%s.log", c.Param("id"), kind)
+	c.FileAttachment(path, name)
+}
+
+// StreamLogs SSE 实时跟随。
+func (h *Handler) StreamLogs(c *gin.Context) {
+	path, kind, opt, err := h.logTarget(c)
+	if err != nil {
+		respond(c, newErr(ErrInvalidParam, "参数错误", err.Error()), nil)
+		return
+	}
+	loghub.Stream(c, path, kind, opt)
 }
 
 // =============================================================================
@@ -298,78 +369,4 @@ func statusOf(p *PlatformTCPSProxy) string {
 		return StatusStopped
 	}
 	return p.Status
-}
-
-// readLastLines 读取文件末尾 N 行。
-func readLastLines(path string, n int) (string, string) {
-	if path == "" {
-		return "", "日志路径为空（实例可能未启动）"
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", "日志文件尚未生成（实例可能未启动）"
-		}
-		return "", "读取日志失败：" + err.Error()
-	}
-	defer f.Close()
-
-	st, err := f.Stat()
-	if err != nil {
-		return "", "读取日志失败：" + err.Error()
-	}
-	if st.Size() == 0 {
-		return "", "日志文件为空"
-	}
-
-	// 简单读最后 n*512 字节（避免大文件全量读）
-	maxBytes := int64(n * 512)
-	offset := int64(0)
-	if st.Size() > maxBytes {
-		offset = st.Size() - maxBytes
-	}
-	if _, err := f.Seek(offset, 0); err != nil {
-		return "", "读取日志失败：" + err.Error()
-	}
-	buf := make([]byte, st.Size()-offset)
-	read, _ := f.Read(buf)
-	raw := string(buf[:read])
-	lines := splitLines(raw)
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	return joinLines(lines), ""
-}
-
-func splitLines(s string) []string {
-	out := make([]string, 0, 16)
-	start := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\n' {
-			out = append(out, s[start:i])
-			start = i + 1
-		}
-	}
-	if start < len(s) {
-		out = append(out, s[start:])
-	}
-	return out
-}
-
-func joinLines(lines []string) string {
-	if len(lines) == 0 {
-		return ""
-	}
-	n := 0
-	for _, l := range lines {
-		n += len(l) + 1
-	}
-	buf := make([]byte, 0, n)
-	for i, l := range lines {
-		if i > 0 {
-			buf = append(buf, '\n')
-		}
-		buf = append(buf, l...)
-	}
-	return string(buf)
 }

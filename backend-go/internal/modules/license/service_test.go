@@ -1,16 +1,18 @@
 package license
+
 import (
+	"backend-go/internal/config"
+	"backend-go/internal/models"
 	"encoding/json"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
-	"backend-go/internal/config"
-	"backend-go/internal/models"
 )
+
 // setupTestDB 创建测试用 SQLite 文件库。
 //
 // 使用文件库而非内存库，便于部分唯一索引在多次事务间生效。
@@ -39,6 +41,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	}
 	return db
 }
+
 // ---------------------------------------------------------------------------
 // 签名与 canonical_json
 // ---------------------------------------------------------------------------
@@ -82,6 +85,7 @@ func TestSignatureRoundTrip(t *testing.T) {
 		t.Fatal("tampered signature should fail")
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 机器码
 // ---------------------------------------------------------------------------
@@ -94,6 +98,7 @@ func TestMachineCodeOverride(t *testing.T) {
 		t.Fatalf("expected override, got %s", got)
 	}
 }
+
 // TestMachineCodeDefault 验证默认机器码生成。
 //
 // v1.1（Go-P2-02）：显式将 config.C 置 nil，避免前序测试设置的
@@ -110,6 +115,7 @@ func TestMachineCodeDefault(t *testing.T) {
 		t.Fatalf("machine code should be uppercase, got %s", code)
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 状态查询
 // ---------------------------------------------------------------------------
@@ -163,6 +169,7 @@ func TestGetLicenseStatusSuccess(t *testing.T) {
 		t.Fatalf("authorized_modules mismatch: %v", status.AuthorizedModules)
 	}
 }
+
 // TestAuthorizedModulesNilAsEmptyArray 验证 Go-P1-01 修复。
 //
 // DB 中 authorized_modules = NULL 时：
@@ -209,6 +216,7 @@ func TestAuthorizedModulesNilAsEmptyArray(t *testing.T) {
 		t.Fatalf("JSON should not contain null: %s", body)
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 导入
 // ---------------------------------------------------------------------------
@@ -351,6 +359,7 @@ func TestImportLicenseMachineCodeMismatch(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 在线激活
 // ---------------------------------------------------------------------------
@@ -372,6 +381,7 @@ func TestActivateLicenseNoService(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 部分唯一索引（R-3）
 // ---------------------------------------------------------------------------
@@ -381,7 +391,7 @@ func TestPartialUniqueIndexPreventsMultipleActive(t *testing.T) {
 	expires := now.Add(365 * 24 * time.Hour)
 	// 第一条 active
 	lic1 := models.License{
-		LicenseKey: "LIC-IDX-A",
+		LicenseKey:  "LIC-IDX-A",
 		LicenseType: "enterprise",
 		IssuedAt:    now,
 		ExpiresAt:   expires,
@@ -392,7 +402,7 @@ func TestPartialUniqueIndexPreventsMultipleActive(t *testing.T) {
 	}
 	// 第二条 active 应失败
 	lic2 := models.License{
-		LicenseKey: "LIC-IDX-B",
+		LicenseKey:  "LIC-IDX-B",
 		LicenseType: "enterprise",
 		IssuedAt:    now,
 		ExpiresAt:   expires,
@@ -406,6 +416,7 @@ func TestPartialUniqueIndexPreventsMultipleActive(t *testing.T) {
 		t.Fatalf("expected unique constraint error, got: %v", err)
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 模块授权 / 用户配额
 // ---------------------------------------------------------------------------
@@ -508,6 +519,7 @@ func TestCheckUserQuotaOK(t *testing.T) {
 		t.Fatalf("CheckUserQuota should pass: %v", err)
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 辅助
 // ---------------------------------------------------------------------------

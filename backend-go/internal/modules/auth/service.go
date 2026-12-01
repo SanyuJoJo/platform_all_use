@@ -83,6 +83,71 @@ func LogAuthEvent(action string, userID *uint, username, status string, errorCod
 		Str("user_agent", truncate(userAgent, 120)).
 		Str("detail", detail).
 		Msg("auth_event")
+
+	persistAuthEvent(action, userID, username, status, errorCode, ip, userAgent, detail)
+}
+
+// authEventSink 由 auth 包在启动时注册，用于把认证事件写入审计表。
+//
+// 使用函数变量而不是直接 import：audit_log 中间件也要依赖 auth 包的
+// security/middleware，直接互相 import 会形成循环依赖。
+var authEventSink func(entry *models.AuditLogOperation)
+
+// SetAuthEventSink 注册认证事件入库回调（由 cmd/server 或 audit_log 注入）。
+func SetAuthEventSink(fn func(*models.AuditLogOperation)) {
+	authEventSink = fn
+}
+
+// auditActionMap 认证事件 → 审计动作词。
+//
+// 统一动作词，避免出现 login/logged_in/sign_in 等近义词，
+// 让审计页的动作筛选可以按业务语义聚合。
+var auditActionMap = map[string]string{
+	"login":           "login",
+	"logout":          "logout",
+	"refresh":         "refresh",
+	"change_password": "update",
+}
+
+// auditResourceMap 认证事件 → 被操作资源名。
+var auditResourceMap = map[string]string{
+	"login":           "login",
+	"logout":          "logout",
+	"refresh":         "token",
+	"change_password": "password",
+}
+
+// persistAuthEvent 将认证事件写入审计表。
+//
+// 登录成功与失败都必须留痕：失败事件是暴力破解的主要线索。
+func persistAuthEvent(action string, userID *uint, username, status string, errorCode *int, ip, userAgent, detail string) {
+	sink := authEventSink
+	if sink == nil || username == "" {
+		return
+	}
+
+	auditAction, ok := auditActionMap[action]
+	if !ok {
+		return
+	}
+	resource, ok := auditResourceMap[action]
+	if !ok {
+		resource = action
+	}
+
+	entry := &models.AuditLogOperation{
+		UserID:    userID,
+		Username:  &username,
+		ModuleID:  "auth",
+		Action:    auditAction,
+		Resource:  &resource,
+		Detail:    strPtrOrNil(detail),
+		IP:        strPtrOrNil(ip),
+		UserAgent: strPtrOrNil(truncate(userAgent, 255)),
+		Status:    status,
+		ErrorCode: errorCode,
+	}
+	sink(entry)
 }
 
 // logAuthEvent 保留小写函数名作为别名，兼容 auth 包内部现有调用。
@@ -142,14 +207,15 @@ func (s *Service) serializeUser(user *models.User) (*UserInfo, error) {
 	sort.Strings(perms)
 
 	return &UserInfo{
-		ID:          user.ID,
-		Username:    user.Username,
-		Nickname:    user.Nickname,
-		Email:       user.Email,
-		Avatar:      user.Avatar,
-		Status:      user.Status,
-		Roles:       roles,
-		Permissions: perms,
+		ID:           user.ID,
+		Username:     user.Username,
+		Nickname:     user.Nickname,
+		Email:        user.Email,
+		Avatar:       user.Avatar,
+		Status:       user.Status,
+		IsSuperAdmin: user.IsSuperAdmin,
+		Roles:        roles,
+		Permissions:  perms,
 	}, nil
 }
 

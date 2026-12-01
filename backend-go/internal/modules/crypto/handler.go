@@ -48,33 +48,31 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	// ---- 通用密码操作路由 ----
 	crypto := r.Group("/crypto")
 	{
+		// 注意：/crypto/operations/:operation_id 由 CA / CRL / 密钥页面调用，
+		// 权限码统一为 crypto_console:operation:execute，并在菜单里提供勾选项。
 		crypto.POST("/operations/:operation_id",
-			middleware.RequirePermission("crypto:operation:execute"),
+			middleware.RequirePermission("crypto_console:operation:execute"),
 			h.Execute,
 		)
 
 		// ★ 算法清单（前端"新建证书 / 新建 CSR"下拉框使用）
-		crypto.GET("/algorithms",
-			middleware.RequirePermission("crypto:operation:execute"),
-			h.ListAlgorithms,
-		)
+		// 只读静态元数据，登录即可访问，避免仅有 cert:view 的用户 403。
+		crypto.GET("/algorithms", h.ListAlgorithms)
 
 		// ★ 摘要算法清单（按公钥算法族返回可选摘要）
-		crypto.GET("/digests",
-			middleware.RequirePermission("crypto:operation:execute"),
-			h.ListDigests,
-		)
+		crypto.GET("/digests", h.ListDigests)
 	}
 
 	// ---- 任务路由 ----
 	tasks := r.Group("/tasks")
 	{
+		// 与菜单 / route_perm 清单保持一致：crypto_console:task:*。
 		tasks.GET("/:task_id",
-			middleware.RequirePermission("crypto:task:view"),
+			middleware.RequirePermission("crypto_console:task:view"),
 			h.GetTask,
 		)
 		tasks.POST("/:task_id/cancel",
-			middleware.RequirePermission("crypto:task:cancel"),
+			middleware.RequirePermission("crypto_console:task:cancel"),
 			h.CancelTask,
 		)
 	}

@@ -1,22 +1,26 @@
 package auth
+
 import (
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"gorm.io/gorm"
 	"backend-go/internal/exception"
 	"backend-go/internal/models"
 	"backend-go/internal/security"
+	"errors"
+	"fmt"
+	"gorm.io/gorm"
+	"regexp"
+	"strings"
 )
+
 // 用户名格式：3-20 位，字母 / 数字 / 下划线
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_]{3,20}$`)
+
 const (
 	passwordMinLen = 6
 	passwordMaxLen = 20
 	nicknameMinLen = 1
 	nicknameMaxLen = 50
 )
+
 // ---------------------------------------------------------------------------
 // 序列化与工具
 // ---------------------------------------------------------------------------
@@ -113,6 +117,7 @@ func loadUserWithRoles(db *gorm.DB, userID uint) (*models.User, error) {
 	}
 	return &user, nil
 }
+
 // ---------------------------------------------------------------------------
 // 列表 / 详情
 // ---------------------------------------------------------------------------
@@ -180,10 +185,18 @@ func (s *Service) GetUserDetail(userID uint) (*UserOut, error) {
 	}
 	return serializeUserOut(user), nil
 }
+
 // ---------------------------------------------------------------------------
 // 创建
 // ---------------------------------------------------------------------------
 func (s *Service) CreateUser(req UserCreate, operatorID uint, operatorName string) (*UserOut, error) {
+	// ★ A-05：用户数配额前置校验。
+	// 放在所有校验之前，避免"参数合法但超配额"时先写入部分副作用。
+	if err := checkUserQuota(); err != nil {
+		logAuthEvent("user_create", &operatorID, operatorName, "fail",
+			nil, "", "", "用户数超出 License 配额")
+		return nil, err
+	}
 	email := normalizeEmail(req.Email)
 	roleIDs := normalizeRoleIDs(req.RoleIDs)
 	if err := validateUsername(req.Username); err != nil {
@@ -282,6 +295,7 @@ func (s *Service) CreateUser(req UserCreate, operatorID uint, operatorName strin
 		"", "", fmt.Sprintf("创建用户 %s（id=%d）", req.Username, createdID))
 	return serializeUserOut(full), nil
 }
+
 // ---------------------------------------------------------------------------
 // 更新
 // ---------------------------------------------------------------------------
@@ -382,6 +396,7 @@ func (s *Service) UpdateUser(userID uint, req UserUpdate, operatorID uint, opera
 		"", "", fmt.Sprintf("更新用户 id=%d", userID))
 	return serializeUserOut(full), nil
 }
+
 // ---------------------------------------------------------------------------
 // 删除
 // ---------------------------------------------------------------------------
@@ -415,6 +430,7 @@ func (s *Service) DeleteUser(userID uint, operatorID uint, operatorName string) 
 		"", "", fmt.Sprintf("删除用户 id=%d", userID))
 	return nil
 }
+
 // ---------------------------------------------------------------------------
 // 启用/禁用
 // ---------------------------------------------------------------------------
@@ -443,6 +459,7 @@ func (s *Service) UpdateUserStatus(userID uint, status int8, operatorID uint, op
 		"", "", fmt.Sprintf("用户 id=%d 状态变更为 %d", userID, status))
 	return serializeUserOut(full), nil
 }
+
 // ---------------------------------------------------------------------------
 // 重置密码
 // ---------------------------------------------------------------------------

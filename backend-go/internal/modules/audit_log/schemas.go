@@ -1,22 +1,30 @@
 package audit_log
+
 import "time"
+
 // AuditLogOut 操作日志响应对象。
 type AuditLogOut struct {
-	ID         uint    `json:"id"`
-	UserID     *uint   `json:"user_id"`
-	Username   *string `json:"username"`
-	ModuleID   string  `json:"module_id"`
-	Action     string  `json:"action"`
-	Resource   *string `json:"resource"`
-	ResourceID *string `json:"resource_id"`
-	Detail     *string `json:"detail"`
-	IP         *string `json:"ip"`
-	UserAgent  *string `json:"user_agent"`
-	Status     string  `json:"status"`
-	ErrorCode  *int    `json:"error_code"`
-	RequestID  *string `json:"request_id"`
-	CreatedAt  string  `json:"created_at"`
+	ID           uint    `json:"id"`
+	UserID       *uint   `json:"user_id"`
+	Username     *string `json:"username"`
+	ModuleID     string  `json:"module_id"`
+	Action       string  `json:"action"`
+	Resource     *string `json:"resource"`
+	ResourceID   *string `json:"resource_id"`
+	ResourceName *string `json:"resource_name"`
+	Detail       *string `json:"detail"`
+	Before       *string `json:"before"`
+	After        *string `json:"after"`
+	Result       *string `json:"result"`
+	DurationMS   *int64  `json:"duration_ms"`
+	IP           *string `json:"ip"`
+	UserAgent    *string `json:"user_agent"`
+	Status       string  `json:"status"`
+	ErrorCode    *int    `json:"error_code"`
+	RequestID    *string `json:"request_id"`
+	CreatedAt    string  `json:"created_at"`
 }
+
 // AuditLogListQuery 日志列表查询参数。
 //
 // v1.2（P2-NEW-1）：Page / PageSize 改为 *int，与 Python 版契约完全对齐：
@@ -37,6 +45,7 @@ type AuditLogListQuery struct {
 	EndTime   string `form:"end_time"`
 	Keyword   string `form:"keyword"`
 }
+
 // AuditLogExportQuery 日志导出查询参数。
 type AuditLogExportQuery struct {
 	Format    string `form:"format"`
@@ -47,6 +56,7 @@ type AuditLogExportQuery struct {
 	EndTime   string `form:"end_time"`
 	Keyword   string `form:"keyword"`
 }
+
 // formatDateTime 将时间格式化为 Python datetime.isoformat() 兼容的字符串。
 func formatDateTime(t time.Time) string {
 	if t.IsZero() {

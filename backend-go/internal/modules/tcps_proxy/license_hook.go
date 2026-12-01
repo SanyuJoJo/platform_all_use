@@ -1,0 +1,33 @@
+package tcps_proxy
+
+// LicenseServiceChecker 服务数量配额校验。
+type LicenseServiceChecker interface {
+	CheckServiceQuota(service string, current int) error
+}
+
+var licenseServiceChecker LicenseServiceChecker
+
+// SetLicenseServiceChecker 注入服务配额校验器；nil 表示不校验。
+func SetLicenseServiceChecker(c LicenseServiceChecker) {
+	licenseServiceChecker = c
+}
+
+// checkServiceQuota 校验该类服务的实例数上限；未注入时放行。
+func checkServiceQuota(service string, current int) error {
+	if licenseServiceChecker == nil {
+		return nil
+	}
+	return licenseServiceChecker.CheckServiceQuota(service, current)
+}
+
+// checkCreateQuota 统计已配置的 TCPS 代理数并校验配额。
+func (s *Service) checkCreateQuota() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	var n int64
+	if err := s.db.Model(&PlatformTCPSProxy{}).Count(&n).Error; err != nil {
+		return err
+	}
+	return checkServiceQuota("tcps_proxy", int(n))
+}

@@ -25,11 +25,34 @@ events {
 http {
     include       {{mime_types_path}};
     default_type  application/octet-stream;
-    access_log    {{log_dir}}/access.log;
+
+    # ---------- 结构化访问日志 ----------
+    # 字段名与平台 loghub 的解析逻辑一一对应（loghub.jsonLog）。
+    # 改名/删字段会让页面上的"方法 / URI / 状态码"变成空白，改动前先确认后端解析。
+    #
+    # 为什么用 JSON：combined 格式只能整行显示，没法按状态码、上游地址过滤；
+    # JSON 行可以用同一套 Reader 解析成结构化列表。
+    log_format platform_json escape=json
+        '{"time":"$time_iso8601",'
+        '"request_id":"$request_id",'
+        '"client":"$remote_addr",'
+        '"method":"$request_method",'
+        '"uri":"$request_uri",'
+        '"status":$status,'
+        '"bytes":$body_bytes_sent,'
+        '"rt":$request_time,'
+        '"upstream":"$upstream_addr",'
+        '"host":"$host",'
+        '"ua":"$http_user_agent"}';
+    access_log    {{log_dir}}/access.log platform_json;
 
     server {
         listen       {{listen_ip}}:{{listen_port}}{{listen_ssl_suffix}};
         server_name  {{server_name_value}};
+
+        # 把请求 ID 回给客户端：用户报这个 ID，运维就能在日志里精确定位这一条请求
+        # （access_log 里的 request_id 与响应头同值）。
+        add_header X-Request-ID $request_id always;
 
         # ---------- 标准 TLS 服务端证书（listen_ssl + http/pqc，或双栈） ----------
         #@ ssl_certificate      {{cert_path}};

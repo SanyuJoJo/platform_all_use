@@ -1,5 +1,5 @@
 <template>
-  <t-card :title="'日志审计'" :bordered="false">
+  <t-card title="审计日志" :bordered="false">
     <t-space direction="vertical" size="large" style="width: 100%">
       <t-space align="center" wrap>
         <t-select
@@ -88,7 +88,7 @@ import type { PrimaryTableCol, PageInfo } from 'tdesign-vue-next';
 import { useDebounceFn } from '@vueuse/core';
 import { auditLogApi } from '@/api/audit-log';
 import { getModulesForFilter, getUsersForFilter } from '@/api/audit-log-common';
-import DetailModal from './components/DetailModal.vue';
+import DetailModal from './DetailModal.vue';
 import type { AuditLog } from '@/types';
 import { useUserStore } from '@/store/user';
 

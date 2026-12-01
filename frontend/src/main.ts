@@ -5,6 +5,7 @@ import App from './App.vue'
 import router from './router'
 import { setupPermissionDirective } from './directives/permission'
 import 'tdesign-vue-next/es/style/index.css'
+import './styles/table-states.css'
 
 const app = createApp(App)
 

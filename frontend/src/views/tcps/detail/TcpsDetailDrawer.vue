@@ -38,7 +38,14 @@
         <t-button :theme="activeSection === 'basic' ? 'primary' : 'default'" size="small" @click="activeSection = 'basic'">基础配置</t-button>
         <t-button :theme="activeSection === 'backend' ? 'primary' : 'default'" size="small" @click="activeSection = 'backend'">后端代理配置</t-button>
         <t-button :theme="activeSection === 'ssl' ? 'primary' : 'default'" size="small" @click="activeSection = 'ssl'">SSL配置</t-button>
+        <!-- 没有日志权限就不显示页签 -->
+        <t-button v-if="hasPerm('ssl_proxy:tcps:logs')" :theme="activeSection === 'logs' ? 'primary' : 'default'" size="small" @click="activeSection = 'logs'">运行日志</t-button>
       </t-space>
+
+      <!-- 运行日志：v-if 保证没打开时不读文件、不连 SSE -->
+      <div v-if="activeSection === 'logs' && detail">
+        <ProxyLogPanel module="tcps" :service-id="detail.service_id" />
+      </div>
 
       <!-- 基础配置 -->
       <div v-show="activeSection === 'basic'">
@@ -196,6 +203,7 @@
 import { ref, reactive, watch, nextTick, computed } from 'vue';
 import { MessagePlugin, type FormInstanceFunctions, type FormRule } from 'tdesign-vue-next';
 import tcpsApi from '@/api/tcps';
+import ProxyLogPanel from '@/views/logs/components/ProxyLogPanel.vue';
 import { useTcpsCertMap } from '@/composables/useTcpsCertMap';
 import { useUserStore } from '@/store/user';
 import {
@@ -228,7 +236,7 @@ const loading = ref(false);
 const submitting = ref(false);
 const detail = ref<TcpsProxy | null>(null);
 const isEditing = ref(false);
-const activeSection = ref<'basic' | 'backend' | 'ssl'>('basic');
+const activeSection = ref<'basic' | 'backend' | 'ssl' | 'logs'>('basic');
 
 const formRef = ref<FormInstanceFunctions>();
 const backendFormRef = ref<FormInstanceFunctions>();

@@ -13,7 +13,16 @@
       :pagination="false"
       children-key="children"
       default-expand-all
-    />
+    >
+      <template #empty>
+        <div v-if="loadError" class="table-error">
+          <t-icon name="error-circle" size="20px" style="color: var(--td-error-color)" />
+          <span>菜单树加载失败：{{ loadError }}</span>
+          <t-button size="small" variant="outline" @click="loadTree">重试</t-button>
+        </div>
+        <div v-else class="table-empty">暂无菜单，可点击「新增菜单」创建</div>
+      </template>
+    </t-table>
 
     <MenuFormModal
       v-model:show="showForm"
@@ -31,9 +40,12 @@ import { ref, h, onMounted } from 'vue';
 import { Button, Tag, Popconfirm, Space, MessagePlugin } from 'tdesign-vue-next';
 import type { PrimaryTableCol } from 'tdesign-vue-next';
 import { getMenuTree, deleteMenu, type Menu } from '@/api/system-menu';
+import { menuStatusView } from '@/utils/status';
 import MenuFormModal from './components/MenuFormModal.vue';
 
 const loading = ref(false);
+/** 加载失败原因；非空时表格展示可重试的错误态，而不是伪装成空数据。 */
+const loadError = ref('');
 const menuTree = ref<Menu[]>([]);
 const showForm = ref(false);
 const editingMenu = ref<Menu | null>(null);
@@ -42,11 +54,14 @@ const lockMenuType = ref(false);
 
 async function loadTree() {
   loading.value = true;
+  loadError.value = '';
   try {
     const res: any = await getMenuTree();
     menuTree.value = (res?.data ?? []) as Menu[];
   } catch (e: any) {
-    MessagePlugin.error(e?.message || '加载菜单失败');
+    // 表格可能只因加载失败而为空；必须把原因留在页面上，否则无法排查。
+    menuTree.value = [];
+    loadError.value = e?.message || `加载菜单失败（${e?.code ?? '未知错误'}）`;
   } finally {
     loading.value = false;
   }
@@ -163,12 +178,10 @@ const columns: PrimaryTableCol<Menu>[] = [
     colKey: 'status',
     title: '状态',
     width: 80,
-    cell: (_h, { row }) =>
-      h(
-        Tag,
-        { theme: row.status === 0 ? 'success' : 'danger', variant: 'light' },
-        () => (row.status === 0 ? '正常' : '停用'),
-      ),
+    cell: (_h, { row }) => {
+      const view = menuStatusView(row.status);
+      return h(Tag, { theme: view.theme, variant: 'light' }, () => view.text);
+    },
   },
   {
     colKey: 'actions',

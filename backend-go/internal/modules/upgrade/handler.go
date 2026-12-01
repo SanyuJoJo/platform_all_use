@@ -14,7 +14,7 @@ import (
 //
 // ★ 安全要点：
 //   - 升级相关写接口一律要求「拥有显式权限码」且「admin/super_admin 角色」；
-//   - 不进入 DynamicPermission 的超管直通分支，避免降权后旧 token 仍可升级；
+//   - 不依赖任何运行时路由表直通分支，避免降权后旧 token 仍可升级；
 //   - 只读取本地 updateDir 预置包，不接受外部来源串。
 type Handler struct {
 	svc *Service

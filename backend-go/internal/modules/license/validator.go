@@ -1,5 +1,8 @@
 package license
+
 import (
+	"backend-go/internal/config"
+	"backend-go/internal/exception"
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -9,9 +12,8 @@ import (
 	"net"
 	"runtime"
 	"strings"
-	"backend-go/internal/config"
-	"backend-go/internal/exception"
 )
+
 // CanonicalJSON 复刻 Python 的 canonical_json 序列化。
 //
 // 等价于：json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -29,6 +31,7 @@ func CanonicalJSON(payload map[string]interface{}) (string, error) {
 	}
 	return strings.TrimRight(buf.String(), "\n"), nil
 }
+
 // ComputeSignature 计算 payload 的 HMAC-SHA256 签名。
 func ComputeSignature(payload map[string]interface{}, secret string) (string, error) {
 	canonical, err := CanonicalJSON(payload)
@@ -39,6 +42,7 @@ func ComputeSignature(payload map[string]interface{}, secret string) (string, er
 	mac.Write([]byte(canonical))
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
+
 // VerifySignature 使用 hmac.Equal 防止时序攻击。
 func VerifySignature(payload map[string]interface{}, signature, secret string) (bool, error) {
 	expected, err := ComputeSignature(payload, secret)
@@ -47,6 +51,7 @@ func VerifySignature(payload map[string]interface{}, signature, secret string) (
 	}
 	return hmac.Equal([]byte(expected), []byte(signature)), nil
 }
+
 // GetMachineCode 生成当前机器码。
 //
 // 优先级：
@@ -83,6 +88,7 @@ func GetMachineCode() string {
 	// SHA-256 hex 输出恒为 64 字符，直接切片取前 32 位（Go-P3-04）
 	return strings.ToUpper(hex.EncodeToString(hash[:])[:32])
 }
+
 // getMACAddress 获取首块非 loopback 网卡的 MAC 地址。
 //
 // 与 Python 的 uuid.getnode() 语义接近，优先返回物理网卡 MAC。
@@ -104,6 +110,7 @@ func getMACAddress() uint64 {
 	}
 	return 0
 }
+
 // platformSystem 与 Python platform.system() 命名对齐。
 func platformSystem() string {
 	switch runtime.GOOS {
@@ -117,6 +124,7 @@ func platformSystem() string {
 		return runtime.GOOS
 	}
 }
+
 // platformMachine 与 Python platform.machine() 命名对齐。
 //
 // 注意：Linux 下 Python 返回 "aarch64"，macOS 下 Python 返回 "arm64"，
@@ -136,6 +144,7 @@ func platformMachine() string {
 		return runtime.GOARCH
 	}
 }
+
 // ParseLicenseContent 解析 License 文件内容，返回 (payload, signature, error)。
 //
 // 失败时抛出 50001。

@@ -44,6 +44,11 @@ type Config struct {
 	Algorithm                string
 	AccessTokenExpireMinutes int
 	LogLevel                 string
+	LogFile                  string
+	LogMaxSizeMB             int
+	LogKeepDays              int
+	LogLevelModules          string
+	LogDBKeepDays            int
 
 	// ---------- 数据库 ----------
 	DatabaseURL       string
@@ -77,6 +82,15 @@ type Config struct {
 	LicenseActivationURL       string
 	LicenseMachineCodeOverride string
 
+	// ---------- License 签发中心 ----------
+	//
+	// 签发中心是产品内置的"服务端"：允许管理员在界面直接签发/续期/吊销。
+	// 私钥只落在本机 core/conf，不下发、不进数据库；产品侧只用公钥验签。
+	LicenseCenterDB  string
+	LicenseSignBin   string
+	LicenseSignKey   string
+	LicensePublicKey string
+
 	// ---------- 前端动态菜单 ----------
 	FrontendConfigPath string
 
@@ -96,10 +110,15 @@ type Config struct {
 	//   由 core/Makefile 的 TONSUO_DEPLOY_OPENSSL 保证。
 	//   动态库仍在 <install_root>/core/libs/tongsuo/libs（含 ossl-modules/oqsprovider.so）。
 	CoreGoOpensslBin string
-	CertRoot         string
-	CARoot           string
-	ServerRoot       string
-	CertTmpDir       string
+
+	// WBXKeyPath 本机白盒主密钥路径（WBX2，每机一把）。
+	// 不存在时加解密都会失败，需先执行 whitebox_sm4 --keygen。
+	WBXKeyPath string
+
+	CertRoot   string
+	CARoot     string
+	ServerRoot string
+	CertTmpDir string
 
 	// ---------- 媒体管理（音视频模块） ----------
 	// MediaRoot 媒体文件存储根目录（默认派生自 InstallRoot：<root>/user_data/media）。
@@ -183,6 +202,11 @@ func Load() (*Config, []Warning, error) {
 	v.SetDefault("ALGORITHM", "HS256")
 	v.SetDefault("ACCESS_TOKEN_EXPIRE_MINUTES", 1440)
 	v.SetDefault("LOG_LEVEL", "DEBUG")
+	v.SetDefault("LOG_FILE", "logs/backend/app.log")
+	v.SetDefault("LOG_MAX_SIZE_MB", 100)
+	v.SetDefault("LOG_KEEP_DAYS", 14)
+	v.SetDefault("LOG_LEVEL_MODULES", "")
+	v.SetDefault("LOG_DB_KEEP_DAYS", 30)
 
 	v.SetDefault("DATABASE_URL", "sqlite+aiosqlite:///./app.db")
 	v.SetDefault("DB_MAX_OPEN_CONNS", 20)
@@ -226,6 +250,12 @@ func Load() (*Config, []Warning, error) {
 	v.SetDefault("PLATS_CORE_GO_BIN", "")
 	v.SetDefault("PLATS_CORE_GO_WHITEBOX_BIN", "")
 	v.SetDefault("PLATS_CORE_GO_OPENSSL_BIN", "")
+	v.SetDefault("PLATS_WBX_KEY", "")
+	// License 签发中心（可选）：未配置私钥时页面会提示"未配置签发私钥"
+	v.SetDefault("PLATS_LICENSE_CENTER_DB", "")
+	v.SetDefault("PLATS_LICENSE_SIGN_BIN", "")
+	v.SetDefault("PLATS_LICENSE_SIGN_KEY", "")
+	v.SetDefault("PLATS_LICENSE_PUBLIC_KEY", "")
 	v.SetDefault("PLATS_CERT_ROOT", "")
 	v.SetDefault("PLATS_CA_ROOT", "")
 	v.SetDefault("PLATS_SERVER_ROOT", "")
@@ -325,6 +355,11 @@ func Load() (*Config, []Warning, error) {
 		Algorithm:                v.GetString("ALGORITHM"),
 		AccessTokenExpireMinutes: v.GetInt("ACCESS_TOKEN_EXPIRE_MINUTES"),
 		LogLevel:                 v.GetString("LOG_LEVEL"),
+		LogFile:                  v.GetString("LOG_FILE"),
+		LogMaxSizeMB:             v.GetInt("LOG_MAX_SIZE_MB"),
+		LogKeepDays:              v.GetInt("LOG_KEEP_DAYS"),
+		LogLevelModules:          v.GetString("LOG_LEVEL_MODULES"),
+		LogDBKeepDays:            v.GetInt("LOG_DB_KEEP_DAYS"),
 
 		// 数据库
 		DatabaseURL:       v.GetString("DATABASE_URL"),
@@ -417,6 +452,25 @@ func applyPathConfig(cfg *Config, v *viper.Viper) {
 	installRoot := cleanAbs(v.GetString("PLATS_INSTALL_ROOT"), "/opt/plats_tool")
 	cfg.InstallRoot = installRoot
 
+	// 应用日志：文件路径与轮转参数。
+	// LOG_FILE=off 或 "-" 表示仅输出 stdout。
+	logFile := strings.TrimSpace(cfg.LogFile)
+	if strings.EqualFold(logFile, "off") || logFile == "-" {
+		cfg.LogFile = ""
+	} else {
+		cfg.LogFile = cleanAbs(cfg.LogFile,
+			filepath.Join(installRoot, "logs", "backend", "app.log"))
+	}
+	if cfg.LogMaxSizeMB <= 0 {
+		cfg.LogMaxSizeMB = 100
+	}
+	if cfg.LogKeepDays <= 0 {
+		cfg.LogKeepDays = 14
+	}
+	if cfg.LogDBKeepDays <= 0 {
+		cfg.LogDBKeepDays = 30
+	}
+
 	// CoreGoBin：显式配置 > CoreDispatchPath 回退 > 派生自 InstallRoot
 	explicitCoreGoBin := strings.TrimSpace(v.GetString("PLATS_CORE_GO_BIN"))
 	switch {
@@ -436,6 +490,31 @@ func applyPathConfig(cfg *Config, v *viper.Viper) {
 	cfg.CoreGoOpensslBin = cleanAbs(
 		v.GetString("PLATS_CORE_GO_OPENSSL_BIN"),
 		filepath.Join(installRoot, "core", "run", "bin", "openssl"),
+	)
+
+	// 白盒主密钥：每机一把，默认 core/conf/wbx.key。
+	// 该文件丢失会导致本机既有密文无法解密，必须随数据一起备份。
+	cfg.WBXKeyPath = cleanAbs(
+		v.GetString("PLATS_WBX_KEY"),
+		filepath.Join(installRoot, "core", "conf", "wbx.key"),
+	)
+
+	// License 签发中心：签发库与产品库分开，避免厂商数据混进客户库。
+	cfg.LicenseCenterDB = cleanAbs(
+		v.GetString("PLATS_LICENSE_CENTER_DB"),
+		filepath.Join(installRoot, "data", "license_server.db"),
+	)
+	cfg.LicenseSignBin = cleanAbs(
+		v.GetString("PLATS_LICENSE_SIGN_BIN"),
+		filepath.Join(installRoot, "core", "bin", "license_core"),
+	)
+	cfg.LicenseSignKey = cleanAbs(
+		v.GetString("PLATS_LICENSE_SIGN_KEY"),
+		filepath.Join(installRoot, "core", "conf", "license_priv.pem"),
+	)
+	cfg.LicensePublicKey = cleanAbs(
+		v.GetString("PLATS_LICENSE_PUBLIC_KEY"),
+		filepath.Join(installRoot, "core", "conf", "license_pub.pem"),
 	)
 
 	// 证书路径
@@ -627,7 +706,6 @@ func Exists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
 }
-
 
 // deriveLANIP 返回本机第一个非回环 IPv4 地址。
 //

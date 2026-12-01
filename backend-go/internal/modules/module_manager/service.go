@@ -387,6 +387,7 @@ func convertOneMenu(m map[string]interface{}, parentID string, out *[]MenuItem) 
 		}
 	}
 }
+
 // ---------------------------------------------------------------------------
 // 列表
 // ---------------------------------------------------------------------------
@@ -659,6 +660,11 @@ func (s *Service) InstallModule(
 	if s.isCoreModule(moduleID) {
 		return nil, exception.New(exception.CodeModuleExists,
 			"模块 ID 与核心模块冲突", 409, nil)
+	}
+	// ★ A-05：未授权模块不允许安装。
+	// moduleID 来自 manifest，只能在这里获知后才能校验。
+	if err := checkModuleAuthorized(moduleID); err != nil {
+		return nil, err
 	}
 
 	var existing models.Module
@@ -1220,6 +1226,11 @@ func (s *Service) EnableModule(
 	if s.isCoreModule(moduleID) {
 		return nil, exception.New(exception.CodeModuleCoreProtected,
 			"核心模块不允许执行 enable 操作", 403, nil)
+	}
+	// ★ A-05：未授权模块不允许启用。
+	// 模块只有 enable 后才真正可用，因此这里是最关键的闸门。
+	if err := checkModuleAuthorized(moduleID); err != nil {
+		return nil, err
 	}
 	module, err := s.loadModuleWithDeps(s.db, moduleID)
 	if err != nil {

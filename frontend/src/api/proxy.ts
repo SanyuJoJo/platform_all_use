@@ -10,6 +10,10 @@ import type {
   ProxyCreateReq,
   ProxyListQuery,
   ProxyListItem,
+  ProxyLogFile,
+  ProxyLogKind,
+  ProxyLogQuery,
+  ProxyLogResult,
   ProxyProtocol,
   ProxyUpdateReq,
 } from '@/types';
@@ -83,11 +87,38 @@ export const proxyApi = {
     );
   },
 
-  getLogs(serviceId: string, tail: number = 200) {
-    return request.get<{ path: string; content?: string; message?: string }>(
-      `/ssl-proxies/${serviceId}/logs`,
-      { params: { tail } },
+  /**
+   * 读取代理日志尾部。
+   *
+   * 支持 kind / keyword / level / tail，过滤在后端做：
+   * 前端拿到的已经是"要显示的那一屏"，不需要再全量拉取。
+   */
+  getLogs(serviceId: string, params: ProxyLogQuery = {}) {
+    return request.get<ProxyLogResult>(`/ssl-proxies/${serviceId}/logs`, {
+      params: { kind: 'error', tail: 200, ...params },
+    });
+  },
+
+  /** 列出有日志的服务（不区分服务是否存在，仅看文件）。 */
+  getLogSources() {
+    return request.get<{ root: string; files: ProxyLogFile[] }>(
+      '/ssl-proxies/logs/sources',
     );
+  },
+
+  /**
+   * 日志下载 / 实时跟随的 URL。
+   *
+   * 不直接用 <a href>：接口需要 Authorization 头，
+   * 由调用方 fetch 后转 blob（下载）或用 EventSource 替代方案（SSE）。
+   */
+  getLogUrl(
+    serviceId: string,
+    kind: ProxyLogKind,
+    action: 'download' | 'stream',
+  ) {
+    const base = import.meta.env.VITE_API_BASE_URL || '';
+    return `${base}/api/v1/ssl-proxies/${serviceId}/logs/${action}?kind=${kind}`;
   },
 
   batchStart(req: BatchReq) {

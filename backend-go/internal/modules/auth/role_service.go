@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -123,6 +124,13 @@ func (s *Service) GetRoleDetail(id uint) (*RoleDetail, error) {
 		desc = *role.Description
 	}
 
+	// 受影响用户：删除前提示用。与 DeleteRole 的拦截条件保持同源
+	// （auth_user_role.role_id），避免"弹窗说能删、实际删不掉"。
+	userCount, usernames, err := s.countRoleUsers(id)
+	if err != nil {
+		return nil, err
+	}
+
 	return &RoleDetail{
 		ID:          role.ID,
 		Name:        role.Name,
@@ -130,9 +138,44 @@ func (s *Service) GetRoleDetail(id uint) (*RoleDetail, error) {
 		Description: desc,
 		IsSystem:    role.IsSystem == 1,
 		MenuIDs:     menuIDs,
+		UserCount:   userCount,
+		Usernames:   usernames,
 		CreatedAt:   formatISO(role.CreatedAt),
 		UpdatedAt:   formatISO(role.UpdatedAt),
 	}, nil
+}
+
+// roleUserPreviewLimit 详情中返回的用户名预览上限。
+const roleUserPreviewLimit = 20
+
+// countRoleUsers 统计角色下用户数，并返回前 N 个用户名预览。
+func (s *Service) countRoleUsers(roleID uint) (int64, []string, error) {
+	var total int64
+	if err := s.db.Model(&models.UserRole{}).
+		Where("role_id = ?", roleID).
+		Count(&total).Error; err != nil {
+		return 0, nil, exception.New(
+			exception.CodeInternalError, "统计角色用户数失败："+err.Error(), 500, nil,
+		)
+	}
+
+	names := make([]string, 0, roleUserPreviewLimit)
+	if total > 0 {
+		if err := s.db.Table("auth_user AS u").
+			Select("u.username").
+			Joins("JOIN auth_user_role AS ur ON ur.user_id = u.id").
+			Where("ur.role_id = ?", roleID).
+			Order("u.id ASC").
+			Limit(roleUserPreviewLimit).
+			Pluck("u.username", &names).Error; err != nil {
+			return 0, nil, exception.New(
+				exception.CodeInternalError, "查询角色用户失败："+err.Error(), 500, nil,
+			)
+		}
+	}
+
+	sort.Strings(names)
+	return total, names, nil
 }
 
 // CreateRole 新增角色（事务：插入角色 + 校验并插入菜单关联）。

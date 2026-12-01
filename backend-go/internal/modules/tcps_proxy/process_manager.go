@@ -73,6 +73,23 @@ func (m *ProcessManager) Start(p *PlatformTCPSProxy) error {
 	p.Status = StatusStarting
 	p.PID = 0
 
+	// ★ 失败路径兜底（D-02）：
+	//
+	// Render 会把私钥以明文 PEM 写进 confDir，
+	// 因此必须在调 Render 之前注册。原实现只在"启动成功"之后
+	// 调 Seal 就地加密，于是任何早于该点的退出（nginx -t 失败、进程起不来、
+	// waitPID 超时、甚至 panic）都会把明文私钥留在磁盘上，直到下次 Stop。
+	//
+	// 这里用 sealed 标志 + defer 兜住全部失败路径：
+	// 只要没走到"nginx 已成功加载私钥"，退出时就把明文删掉。
+	sealed := false
+	defer func() {
+		if sealed {
+			return
+		}
+		m.resolver.Cleanup(p, filepath.Join(ConfRoot(), p.ServiceID))
+	}()
+
 	confPath, pidPath, err := m.gen.Render(p)
 	if err != nil {
 		m.updateStatus(p.ServiceID, StatusFailed, 0)
@@ -151,6 +168,10 @@ func (m *ProcessManager) Start(p *PlatformTCPSProxy) error {
 		log.Warn().Err(err).Str("service_id", p.ServiceID).
 			Msg("tcps: 启动后私钥加密失败（nginx 已加载，不阻断）")
 	}
+
+	// 即使 Seal 失败也标记已封：nginx 已把私钥读进内存，
+	// 此处删文件不影响运行；Seal 失败已单独记 Error 日志留痕。
+	sealed = true
 
 	p.Status = StatusRunning
 	p.PID = pid
@@ -272,9 +293,10 @@ func (m *ProcessManager) Stop(p *PlatformTCPSProxy) error {
 // Restart 重启实例（Stop → 重新读 DB → Start）。
 //
 // ★ 关键设计：
-//   虽然 Stop 已回写 p.Status = StatusStopped，但为了让 Restart
-//   对"Stop 内部未来可能新增的 early return 分支"保持健壮，仍从 DB
-//   重新读取一份 fresh 记录再传给 Start，防止误判"已在运行中"。
+//
+//	虽然 Stop 已回写 p.Status = StatusStopped，但为了让 Restart
+//	对"Stop 内部未来可能新增的 early return 分支"保持健壮，仍从 DB
+//	重新读取一份 fresh 记录再传给 Start，防止误判"已在运行中"。
 func (m *ProcessManager) Restart(p *PlatformTCPSProxy) error {
 	if err := m.Stop(p); err != nil {
 		return err

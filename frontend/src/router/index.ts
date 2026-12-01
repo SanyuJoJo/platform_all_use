@@ -48,14 +48,15 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // 刷新后恢复用户信息（用户名、权限码），供头部与 v-permission 使用。
-  // 注意：菜单树由后端 /menus/routers 按权限过滤，前端不再重复做
-  // 权限校验，因此这里仅做「尽力恢复」，失败不阻塞导航。
+  // 刷新后强制拉取 /auth/me（权限码只存在内存，不读 localStorage）。
+  // 用户信息与权限码用于头部展示、v-permission 和后端二次校验。
   if (!userStore.user) {
     try {
       await userStore.fetchMe()
     } catch (e) {
-      console.warn('[router] 恢复用户信息失败（忽略）', e)
+      console.warn('[router] 拉取当前用户失败', e)
+      userStore.logout()
+      return { path: '/login', query: { redirect: to.fullPath } }
     }
   }
 

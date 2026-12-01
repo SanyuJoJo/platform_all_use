@@ -1,27 +1,35 @@
 package route_perm
+
 import (
 	"net/http"
 	"strconv"
+
 	"github.com/gin-gonic/gin"
+
 	"backend-go/internal/exception"
+	"backend-go/internal/middleware"
 	"backend-go/internal/response"
 )
+
 // Handler 路由权限 HTTP 处理器。
 type Handler struct {
 	svc *Service
 }
+
 // NewHandler 构造路由权限处理器。
 func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
+
 // RegisterRoutes 注册路由权限管理接口。
 func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	g := group.Group("/route-permissions")
-	g.GET("", h.List)
-	g.POST("", h.Create)
-	g.PUT("/:id", h.Update)
-	g.DELETE("/:id", h.Delete)
+	g.GET("", middleware.RequirePermission("auth:route_perm:view"), h.List)
+	g.POST("", middleware.RequirePermission("auth:route_perm:create"), h.Create)
+	g.PUT("/:id", middleware.RequirePermission("auth:route_perm:update"), h.Update)
+	g.DELETE("/:id", middleware.RequirePermission("auth:route_perm:delete"), h.Delete)
 }
+
 // List 查询路由权限列表。
 func (h *Handler) List(c *gin.Context) {
 	list, err := h.svc.List(c.Query("moduleId"))
@@ -31,6 +39,7 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	response.Success(c, list, "success")
 }
+
 // Create 新增路由权限。
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateRequest
@@ -45,6 +54,7 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 	response.Success(c, rp, "创建成功")
 }
+
 // Update 修改路由权限。
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
@@ -70,6 +80,7 @@ func (h *Handler) Update(c *gin.Context) {
 	}
 	response.Success(c, rp, "更新成功")
 }
+
 // Delete 删除路由权限。
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)

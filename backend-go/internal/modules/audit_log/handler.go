@@ -1,25 +1,29 @@
 package audit_log
+
 import (
+	"backend-go/internal/exception"
+	"backend-go/internal/middleware"
+	"backend-go/internal/response"
 	"errors"
 	"fmt"
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
-	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"backend-go/internal/exception"
-	"backend-go/internal/middleware"
-	"backend-go/internal/response"
 )
+
 // Handler 日志审计路由处理器。
 type Handler struct {
 	svc *Service
 }
+
 // NewHandler 创建日志审计路由处理器。
 func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
+
 // RegisterRoutes 注册日志审计路由（受保护）。
 //
 // 路由顺序：/export 必须在 /:log_id 之前注册。
@@ -29,6 +33,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	logs.GET("/export", middleware.RequirePermission("audit_log:log:export"), h.ExportAuditLogs)
 	logs.GET("/:log_id", middleware.RequirePermission("audit_log:log:view"), h.GetAuditLogDetail)
 }
+
 // ListAuditLogs 查询操作日志。
 //
 // v1.2（P2-NEW-1）：分页参数改为 *int，显式判空后赋默认值：
@@ -68,6 +73,7 @@ func (h *Handler) ListAuditLogs(c *gin.Context) {
 	}
 	response.Success(c, data, "success")
 }
+
 // listQueryFromRequest 将 Handler 层的指针分页参数展开为 Service 层结构。
 func listQueryFromRequest(q AuditLogListQuery, page, pageSize int) AuditLogListQuery {
 	return AuditLogListQuery{
@@ -81,6 +87,7 @@ func listQueryFromRequest(q AuditLogListQuery, page, pageSize int) AuditLogListQ
 		Keyword:   q.Keyword,
 	}
 }
+
 // GetAuditLogDetail 获取日志详情。
 //
 // v1.1（P1-6）：路径参数解析失败返回 422/90004（与 Python 版 Path(..., gt=0) 一致）。
@@ -106,6 +113,7 @@ func (h *Handler) GetAuditLogDetail(c *gin.Context) {
 	}
 	response.Success(c, data, "success")
 }
+
 // ExportAuditLogs 导出操作日志。
 func (h *Handler) ExportAuditLogs(c *gin.Context) {
 	var q AuditLogExportQuery
@@ -133,6 +141,7 @@ func (h *Handler) ExportAuditLogs(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	c.Data(http.StatusOK, mediaType, content)
 }
+
 // handleError 统一处理 PlatformError。
 func handleError(c *gin.Context, err error) {
 	var pe *exception.PlatformError
@@ -143,6 +152,7 @@ func handleError(c *gin.Context, err error) {
 	response.Error(c, http.StatusInternalServerError,
 		exception.CodeInternalError, "服务器内部错误", nil)
 }
+
 // validateTimeParams 校验时间参数格式。
 //
 // v1.1（P2-7）：返回结构化 errors，供 handler 直接返回 422/90004。
@@ -168,6 +178,7 @@ func validateTimeParams(startTime, endTime string) []map[string]interface{} {
 	}
 	return errs
 }
+
 // buildValidationErrors 将绑定错误转换为结构化数组。
 //
 // v1.1（P1-4 / P1-5）：
@@ -207,6 +218,7 @@ func buildValidationErrors(req interface{}, err error, location string) []map[st
 	})
 	return result
 }
+
 // isTypeConversionError 判断错误是否为 query 参数的类型转换失败。
 func isTypeConversionError(err error) bool {
 	if err == nil {
@@ -218,6 +230,7 @@ func isTypeConversionError(err error) bool {
 		strings.Contains(msg, "strconv.ParseFloat") ||
 		strings.Contains(msg, "strconv.ParseBool")
 }
+
 // extractFieldFromTypeError 从类型转换错误中提取字段名。
 //
 // 已知限制：gin 在类型转换错误时返回的消息通常不含 `Key: 'Xxx.Field'` 前缀，
@@ -237,6 +250,7 @@ func extractFieldFromTypeError(err error) string {
 	}
 	return "unknown"
 }
+
 // toFormFieldName 通过反射从结构体的 form tag（回退 json tag）提取字段名。
 func toFormFieldName(req interface{}, structField string) string {
 	t := reflect.TypeOf(req)

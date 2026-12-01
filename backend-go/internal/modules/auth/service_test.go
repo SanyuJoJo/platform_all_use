@@ -26,6 +26,9 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open test db failed: %v", err)
 	}
+	if sqlDB, dbErr := db.DB(); dbErr == nil {
+		t.Cleanup(func() { _ = sqlDB.Close() })
+	}
 	if err := models.AutoMigrate(db); err != nil {
 		t.Fatalf("migrate test db failed: %v", err)
 	}

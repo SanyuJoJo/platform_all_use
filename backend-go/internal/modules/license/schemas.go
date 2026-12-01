@@ -1,5 +1,7 @@
 package license
+
 import "time"
+
 // LicenseStatusOut License 状态响应。
 //
 // 严格对应 Python 版 LicenseStatusOut：不含 machine_code / current_machine_code
@@ -15,6 +17,7 @@ type LicenseStatusOut struct {
 	IsExpired         bool     `json:"is_expired"`
 	IsExpiringSoon    bool     `json:"is_expiring_soon"`
 }
+
 // LicenseImportResp License 导入/激活响应。
 type LicenseImportResp struct {
 	ID                uint     `json:"id"`
@@ -25,11 +28,13 @@ type LicenseImportResp struct {
 	MaxUsers          *int     `json:"max_users"`
 	MachineCode       *string  `json:"machine_code"`
 }
+
 // LicenseActivateReq 在线激活请求。
 type LicenseActivateReq struct {
 	ActivationCode string `json:"activation_code" binding:"required,min=1,max=255"`
 	MachineCode    string `json:"machine_code" binding:"required,min=1,max=255"`
 }
+
 // ModuleAuthorizationOut 模块授权状态。
 type ModuleAuthorizationOut struct {
 	ModuleID     string  `json:"module_id"`
@@ -37,6 +42,7 @@ type ModuleAuthorizationOut struct {
 	IsAuthorized bool    `json:"is_authorized"`
 	ExpiresAt    *string `json:"expires_at"`
 }
+
 // formatDateTime 将时间格式化为 Python datetime.isoformat() 兼容的字符串。
 //
 // 规则：

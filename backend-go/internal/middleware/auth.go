@@ -25,14 +25,15 @@ const ContextKeyUserInfo = "user_info"
 //
 // 字段名与 `auth.UserInfo` 保持一致，JSON 序列化结果相同。
 type UserContext struct {
-	ID          uint     `json:"id"`
-	Username    string   `json:"username"`
-	Nickname    string   `json:"nickname"`
-	Email       *string  `json:"email"`
-	Avatar      *string  `json:"avatar"`
-	Status      int8     `json:"status"`
-	Roles       []string `json:"roles"`
-	Permissions []string `json:"permissions"`
+	ID           uint     `json:"id"`
+	Username     string   `json:"username"`
+	Nickname     string   `json:"nickname"`
+	Email        *string  `json:"email"`
+	Avatar       *string  `json:"avatar"`
+	Status       int8     `json:"status"`
+	IsSuperAdmin bool     `json:"is_super_admin"`
+	Roles        []string `json:"roles"`
+	Permissions  []string `json:"permissions"`
 }
 
 // AuthMiddleware 认证中间件：解析 JWT，加载用户与权限。
@@ -126,14 +127,15 @@ func AuthMiddleware(db *gorm.DB, secretKey string) gin.HandlerFunc {
 		}
 
 		uc := UserContext{
-			ID:          user.ID,
-			Username:    user.Username,
-			Nickname:    user.Nickname,
-			Email:       user.Email,
-			Avatar:      user.Avatar,
-			Status:      user.Status,
-			Roles:       roles,
-			Permissions: permissions,
+			ID:           user.ID,
+			Username:     user.Username,
+			Nickname:     user.Nickname,
+			Email:        user.Email,
+			Avatar:       user.Avatar,
+			Status:       user.Status,
+			IsSuperAdmin: user.IsSuperAdmin,
+			Roles:        roles,
+			Permissions:  permissions,
 		}
 
 		c.Set(ContextKeyUserID, user.ID)
@@ -159,7 +161,7 @@ func RequirePermission(permissionCode string) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		// 超管 bypass：与 DynamicPermission 的语义保持一致
+		// 超管 bypass：A-03 改为显式 is_super_admin 后只认该标记。
 		if isAdminUserContext(&uc) {
 			c.Next()
 			return
@@ -187,4 +189,9 @@ func GetCurrentUser(c *gin.Context) (*UserContext, bool) {
 		return nil, false
 	}
 	return &uc, true
+}
+
+// isAdminUserContext 判断当前用户是否为显式标记的超管。
+func isAdminUserContext(uc *UserContext) bool {
+	return uc != nil && uc.IsSuperAdmin
 }

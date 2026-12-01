@@ -1,5 +1,9 @@
 import request from '@/utils/request';
 import type {
+  ProxyLogFile,
+  ProxyLogKind,
+  ProxyLogQuery,
+  ProxyLogResult,
   TcpsAvailableCertsResp,
   TcpsBatchReq,
   TcpsBatchResp,
@@ -72,11 +76,28 @@ export const tcpsApi = {
       `${BASE}/${serviceId}/config`,
     );
   },
-  getLogs(serviceId: string, tail = 200) {
-    return request.get<{ path: string; content?: string; message?: string }>(
-      `${BASE}/${serviceId}/logs`,
-      { params: { tail } },
+  /** 读取 TCP 代理日志尾部（kind/keyword/level/tail 与 SSL 侧一致）。 */
+  getLogs(serviceId: string, params: ProxyLogQuery = {}) {
+    return request.get<ProxyLogResult>(`${BASE}/${serviceId}/logs`, {
+      params: { kind: 'error', tail: 200, ...params },
+    });
+  },
+
+  /** 列出有日志的服务。 */
+  getLogSources() {
+    return request.get<{ root: string; files: ProxyLogFile[] }>(
+      `${BASE}/logs/sources`,
     );
+  },
+
+  /** 日志下载 / 实时跟随 URL（需要带 Authorization，由调用方 fetch）。 */
+  getLogUrl(
+    serviceId: string,
+    kind: ProxyLogKind,
+    action: 'download' | 'stream',
+  ) {
+    const base = import.meta.env.VITE_API_BASE_URL || '';
+    return `${base}/api/v1${BASE}/${serviceId}/logs/${action}?kind=${kind}`;
   },
   batchStart(req: TcpsBatchReq) {
     return request.post<TcpsBatchResp>(`${BASE}/batch/start`, req);

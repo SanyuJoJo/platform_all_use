@@ -1,4 +1,5 @@
 package exception
+
 // 统一错误码常量。
 //
 // P5 阶段（License 管理）补充 50001~50010。
@@ -67,6 +68,10 @@ const (
 	CodeLicenseUserQuotaExceed = 50008 // 用户数超限
 	CodeLicenseNotFound        = 50009 // License 不存在
 	CodeLicenseTypeUnsupported = 50010 // License 类型不支持
+	// ---- License v2（服务数量 / 生效时间）----
+	CodeLicenseNotStarted     = 50011 // License 尚未生效（早于 not_before）
+	CodeLicenseServiceQuota   = 50012 // 服务实例数超限
+	CodeLicenseServiceNotAuth = 50013 // 服务未授权
 	// ---- 菜单管理相关（v1.4 新增，动态路由）----
 	CodeMenuNotFound      = 60001 // 菜单不存在
 	CodeMenuHasChildren   = 60002 // 存在子菜单，无法删除

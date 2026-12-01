@@ -26,7 +26,7 @@ var CoreModulesBypass = map[string]struct{}{
 	"module_manager": {},
 	"audit_log":      {},
 	"license":        {},
-	"media":          {},  // ★ 新增：音视频管理视为基础设施
+	"media":          {}, // ★ 新增：音视频管理视为基础设施
 }
 
 // LicenseKeyMinLen license_key 最小长度。

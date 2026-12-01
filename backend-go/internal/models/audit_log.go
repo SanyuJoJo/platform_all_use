@@ -15,20 +15,25 @@ import (
 //     **不补充外键**（GORM AutoMigrate 不创建外键）。
 //     开发环境如需完整外键，请执行：make migrate-up
 type AuditLogOperation struct {
-	ID         uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	UserID     *uint     `gorm:"index" json:"user_id"`
-	Username   *string   `gorm:"size:50" json:"username"`
-	ModuleID   string    `gorm:"size:50;not null;index" json:"module_id"`
-	Action     string    `gorm:"size:50;not null;index" json:"action"`
-	Resource   *string   `gorm:"size:50" json:"resource"`
-	ResourceID *string   `gorm:"size:50" json:"resource_id"`
-	Detail     *string   `gorm:"type:text" json:"detail"`
-	IP         *string   `gorm:"size:45" json:"ip"`
-	UserAgent  *string   `gorm:"size:255" json:"user_agent"`
-	Status     string    `gorm:"size:20;not null;default:success" json:"status"`
-	ErrorCode  *int      `json:"error_code"`
-	RequestID  *string   `gorm:"size:36" json:"request_id"`
-	CreatedAt  time.Time `gorm:"not null;default:CURRENT_TIMESTAMP;index" json:"created_at"`
+	ID           uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID       *uint     `gorm:"index" json:"user_id"`
+	Username     *string   `gorm:"size:50" json:"username"`
+	ModuleID     string    `gorm:"size:50;not null;index" json:"module_id"`
+	Action       string    `gorm:"size:50;not null;index" json:"action"`
+	Resource     *string   `gorm:"size:50" json:"resource"`
+	ResourceID   *string   `gorm:"size:50" json:"resource_id"`
+	ResourceName *string   `gorm:"size:200" json:"resource_name"`
+	Detail       *string   `gorm:"type:text" json:"detail"`
+	Before       *string   `gorm:"type:text" json:"before"`
+	After        *string   `gorm:"type:text" json:"after"`
+	Result       *string   `gorm:"type:text" json:"result"`
+	DurationMS   *int64    `json:"duration_ms"`
+	IP           *string   `gorm:"size:45" json:"ip"`
+	UserAgent    *string   `gorm:"size:255" json:"user_agent"`
+	Status       string    `gorm:"size:20;not null;default:success" json:"status"`
+	ErrorCode    *int      `json:"error_code"`
+	RequestID    *string   `gorm:"size:36;index" json:"request_id"`
+	CreatedAt    time.Time `gorm:"not null;default:CURRENT_TIMESTAMP;index" json:"created_at"`
 }
 // TableName 指定表名。
 func (AuditLogOperation) TableName() string { return "audit_log_operation" }

@@ -1,18 +1,26 @@
 <template>
-  <t-card :title="'License 管理'" :bordered="false">
+  <t-card title="License 客户端" :bordered="false">
+    <template #subtitle>
+      本机授权状态。换机器/首次安装时：先「下载申请文件」，交给 License 服务端签发，
+      再回来「导入 License」即可激活。
+    </template>
+
     <t-space direction="vertical" size="large" style="width: 100%">
-      <t-space>
+      <t-space wrap>
         <t-button theme="primary" v-permission="'license:license:create'" @click="showImportModal = true">
           导入 License
         </t-button>
-        <t-button v-permission="'license:license:create'" @click="showActivateModal = true">
-          在线激活
-        </t-button>
+        <t-button @click="downloadRequest">下载申请文件</t-button>
         <t-button @click="fetchStatus">刷新</t-button>
       </t-space>
 
       <t-loading :loading="loading" :text="'加载中...'">
-        <t-card v-if="licenseStatus" :title="'License 状态 (' + licenseStatus.license_type + ')'" :bordered="true" hoverable>
+        <t-card
+          v-if="licenseStatus"
+          :title="'License 状态 (' + licenseStatus.license_type + ')'"
+          :bordered="true"
+          hoverable
+        >
           <t-descriptions :column="2" bordered>
             <t-descriptions-item label="有效性">
               <t-tag :theme="licenseStatus.is_valid ? 'success' : 'danger'" variant="light">
@@ -24,7 +32,14 @@
               {{ licenseStatus.expires_at ? new Date(licenseStatus.expires_at).toLocaleString() : '无限制' }}
             </t-descriptions-item>
             <t-descriptions-item label="剩余天数">
-              <span :style="{ color: licenseStatus.days_remaining !== null && licenseStatus.days_remaining <= 30 ? 'red' : 'inherit' }">
+              <span
+                :style="{
+                  color:
+                    licenseStatus.days_remaining !== null && licenseStatus.days_remaining <= 30
+                      ? 'red'
+                      : 'inherit',
+                }"
+              >
                 {{ licenseStatus.days_remaining !== null ? licenseStatus.days_remaining + ' 天' : '-' }}
               </span>
             </t-descriptions-item>
@@ -32,7 +47,12 @@
             <t-descriptions-item label="当前用户数">{{ licenseStatus.current_users ?? '-' }}</t-descriptions-item>
             <t-descriptions-item label="授权模块" :span="2">
               <t-space wrap>
-                <t-tag v-for="mod in licenseStatus.authorized_modules" :key="mod" theme="success" variant="light">
+                <t-tag
+                  v-for="mod in licenseStatus.authorized_modules"
+                  :key="mod"
+                  theme="success"
+                  variant="light"
+                >
                   {{ mod }}
                 </t-tag>
                 <span v-if="!licenseStatus.authorized_modules.length">无</span>
@@ -55,21 +75,19 @@
     </t-space>
 
     <ImportModal v-model:visible="showImportModal" @success="fetchStatus" />
-    <ActivateModal v-model:visible="showActivateModal" @success="fetchStatus" />
   </t-card>
 </template>
+
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { licenseApi } from '@/api/license';
-import ImportModal from './components/ImportModal.vue';
-import ActivateModal from './components/ActivateModal.vue';
+import ImportModal from '../components/ImportModal.vue';
 import type { LicenseStatus } from '@/types';
 
 const licenseStatus = ref<LicenseStatus | null>(null);
 const loading = ref(false);
 const showImportModal = ref(false);
-const showActivateModal = ref(false);
 
 async function fetchStatus() {
   loading.value = true;
@@ -82,5 +100,26 @@ async function fetchStatus() {
     loading.value = false;
   }
 }
+
+async function downloadRequest() {
+  try {
+    const res = await licenseApi.getMachineRequest();
+    const text = res.data?.content || '';
+    const filename = res.data?.filename || 'license-request.txt';
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    MessagePlugin.success('申请文件已下载，请交给 License 服务端签发');
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || '生成申请文件失败');
+  }
+}
+
 onMounted(fetchStatus);
 </script>

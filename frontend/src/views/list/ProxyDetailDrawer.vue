@@ -66,7 +66,22 @@
         >
           SSL配置
         </t-button>
+        <!-- 没有日志权限就不显示页签：点开再弹 403 是更差的体验 -->
+        <t-button
+          v-if="hasPerm('ssl_proxy:proxy:logs')"
+          :theme="activeSection === 'logs' ? 'primary' : 'default'"
+          size="small"
+          @click="activeSection = 'logs'"
+        >
+          运行日志
+        </t-button>
       </t-space>
+
+      <!-- ============ 运行日志 ============ -->
+      <!-- 用 v-if 而不是 v-show：没打开这一页时不该去读日志文件、也不该连 SSE。 -->
+      <div v-if="activeSection === 'logs' && detail">
+        <ProxyLogPanel module="ssl" :service-id="detail.service_id" />
+      </div>
 
       <!-- ============ 基础配置 ============ -->
       <div v-show="activeSection === 'basic'">
@@ -414,6 +429,7 @@
 import { ref, reactive, watch, nextTick, computed } from 'vue';
 import { MessagePlugin, type FormInstanceFunctions, type FormRule } from 'tdesign-vue-next';
 import proxyApi from '@/api/proxy';
+import ProxyLogPanel from '@/views/logs/components/ProxyLogPanel.vue';
 import { useCertMap } from '@/composables/useCertMap';
 import { useUserStore } from '@/store/user';
 import {
@@ -460,7 +476,7 @@ const loading = ref(false);
 const submitting = ref(false);
 const detail = ref<PlatformSSLProxy | null>(null);
 const isEditing = ref(false);
-const activeSection = ref<'basic' | 'backend' | 'ssl'>('basic');
+const activeSection = ref<'basic' | 'backend' | 'ssl' | 'logs'>('basic');
 
 const formRef = ref<FormInstanceFunctions>();
 const backendFormRef = ref<FormInstanceFunctions>();

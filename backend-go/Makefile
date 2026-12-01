@@ -20,7 +20,7 @@ GOOSE_BIN       ?= $(shell $(GO) env GOPATH)/bin/goose
 SQLITE_PATH     ?= ./app.db
 BIN_DIR         ?= bin
 .PHONY: bootstrap doctor smoke tidy run build test lint \
-        start-prod migrate-up migrate-create clean reset help
+        start-prod migrate-up migrate-create clean reset help check-permissions seed-drift
 # ---------------------------------------------------------------------------
 # 一键初始化
 # ---------------------------------------------------------------------------
@@ -119,6 +119,16 @@ lint:
 		echo "未安装 golangci-lint，跳过"; \
 	fi
 # P0 阶段仅支持 SQLite 迁移；PostgreSQL 迁移在 P1 认证模块启动后补齐。
+# E-02: permission code consistency across handler / menu seed / route manifest
+check-permissions:
+	$(GO) run scripts/check_permissions.go
+
+# E-01: 种子差异报告（只读，不写库）。
+# 升级前先跑一次，确认"这次启动会自动改动哪些菜单/路由清单"。
+# 有差异时退出码仍为 0；接 CI 可加 -fail-on-diff。
+seed-drift:
+	$(GO) run scripts/seed_drift.go -db $(SQLITE_PATH)
+
 migrate-up:
 	@if [ ! -x "$(GOOSE_BIN)" ]; then \
 		echo "❌ 未安装 goose（执行 make bootstrap）"; \

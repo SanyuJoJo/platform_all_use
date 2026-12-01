@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-		"strconv"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -122,6 +122,11 @@ func (s *Service) gcLoop() {
 
 // CreateRoom 创建直播间。
 func (s *Service) CreateRoom(userID uint, req *CreateRoomReq) (*Room, error) {
+	// ★ A-05：直播间数量配额校验。
+	// 先校验配额再校验引擎就绪：配额不足时没必要去启动/检查引擎。
+	if err := s.checkCreateQuota(); err != nil {
+		return nil, err
+	}
 	// ★ v1.5：webrtc / obs / proxy 都要求 ZLM 引擎就绪。
 	//   否则房间建出来也没有推流/播放能力，且前端"推流失败"后会在 DB 残留空房间。
 	//   统一在这里前置校验，未就绪直接报错、不创建房间。

@@ -1,15 +1,18 @@
 package auth
+
 import (
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"gorm.io/gorm"
 	"backend-go/internal/exception"
 	"backend-go/internal/models"
+	"errors"
+	"fmt"
+	"gorm.io/gorm"
+	"regexp"
+	"strings"
 )
+
 var moduleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 var permissionCodePattern = regexp.MustCompile(`^[a-z0-9_]+:[a-z0-9_]+:[a-z0-9_]+$`)
+
 func serializePermissionOut(p *models.Permission) *PermissionOut {
 	return &PermissionOut{
 		ID:        p.ID,
@@ -78,6 +81,9 @@ func (s *Service) ListPermissions(moduleID, resource string) ([]*PermissionOut, 
 	result := make([]*PermissionOut, 0, len(perms))
 	for i := range perms {
 		result = append(result, serializePermissionOut(&perms[i]))
+	}
+	if err := s.enrichPermissionRefs(result); err != nil {
+		return nil, err
 	}
 	return result, nil
 }
@@ -205,6 +211,7 @@ func (s *Service) UnregisterPermissions(moduleID string) (int, error) {
 		fmt.Sprintf("清理权限 module_id=%s deleted=%d", moduleID, deleted))
 	return deleted, nil
 }
+
 // ---------------------------------------------------------------------------
 // v1.1 新增：供模块管理复用的导出函数
 // ---------------------------------------------------------------------------
@@ -257,6 +264,7 @@ func RegisterPermissionsTx(tx *gorm.DB, moduleID string, items []PermissionRegis
 	}
 	return nil
 }
+
 // UnregisterPermissionsTx 事务内权限清理（供模块管理使用）。
 func UnregisterPermissionsTx(tx *gorm.DB, moduleID string) error {
 	if err := validateModuleID(moduleID); err != nil {

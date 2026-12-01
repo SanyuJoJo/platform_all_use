@@ -12,10 +12,16 @@ events {
     worker_connections 1024;
 }
 stream {
-    log_format basic '$remote_addr [$time_local] '
-                     '$protocol $status $bytes_sent $bytes_received '
-                     '$session_time';
-    access_log {{log_dir}}/access.log basic;
+    # 结构化 TCP 访问日志：字段与 loghub 的解析保持一致。
+    log_format platform_json escape=json
+        '{"time":"$time_iso8601",'
+        '"client":"$remote_addr",'
+        '"protocol":"$protocol",'
+        '"status":$status,'
+        '"up":$bytes_sent,'
+        '"down":$bytes_received,'
+        '"duration":"$session_time"}';
+    access_log {{log_dir}}/access.log platform_json;
     server {
         listen {{listen_ip}}:{{listen_port}}{{listen_ssl_suffix}};
         # ---------- 服务端标准 TLS 证书 ----------

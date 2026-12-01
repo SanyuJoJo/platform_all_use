@@ -432,6 +432,7 @@ import {
   defaultDigestForAlgorithm,
   digestOptionsFor,
   type DigestId,
+  type DigestValue,
 } from '@/utils/digest';
 
 const algStore = useAlgorithmStore();
@@ -469,8 +470,8 @@ const pagination = reactive({
 const applyForm = reactive({
   algorithm: 'SM2',
   p10_format: 'pkcs10' as P10Format,
-  /** 签名摘要算法（SM3 / SHA256 / SHA384 / SHA512） */
-  digest_algorithm: 'SM3' as DigestId | '',
+  /** 签名摘要算法；'' 表示不指定，由后端按算法族取默认值 */
+  digest_algorithm: 'SM3' as DigestValue,
   dn: '',
   dnSeparator: DEFAULT_DN_SEPARATOR,
   san: '',

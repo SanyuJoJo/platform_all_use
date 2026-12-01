@@ -1,0 +1,27 @@
+/* ============================================================================
+ * 表格空态 / 错误态（系统管理各页共用）
+ *
+ * 背景：request 层不做全局错误提示（只 reject 对象），
+ * 若页面 catch 写 no-op，加载失败后就只剩一张空表，
+ * 用户无法区分“没有数据”与“加载失败”。各页 catch 里必须
+ * 设置错误文案，并用这些类渲染出可操作的重试入口。
+ * ==========================================================================*/
+
+.table-error,
+.table-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.table-empty {
+  color: var(--td-text-color-placeholder);
+}
+
+.table-error {
+  color: var(--td-text-color-secondary);
+}

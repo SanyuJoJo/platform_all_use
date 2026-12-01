@@ -1,9 +1,11 @@
 package middleware
+
 import (
-	"time"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
+	"time"
 )
+
 // AccessLog 结构化访问日志，替代 gin.Logger()，统一由 zerolog 输出。
 // 按状态码分级：5xx=Error，4xx=Warn，其他=Info。
 func AccessLog() gin.HandlerFunc {
@@ -24,6 +26,11 @@ func AccessLog() gin.HandlerFunc {
 		if v, ok := c.Get(RequestIDKey); ok {
 			if s, ok := v.(string); ok {
 				rid = s
+			}
+		}
+		if v, ok := c.Get(ContextKeyUserID); ok {
+			if uid, ok := v.(uint); ok && uid > 0 {
+				evt.Uint("user_id", uid)
 			}
 		}
 		evt.

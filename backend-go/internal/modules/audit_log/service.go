@@ -1,35 +1,40 @@
 package audit_log
+
 import (
+	"backend-go/internal/config"
+	"backend-go/internal/exception"
+	"backend-go/internal/models"
 	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
-	"backend-go/internal/config"
-	"backend-go/internal/exception"
-	"backend-go/internal/models"
 )
+
 // Service 日志审计服务。
 type Service struct {
 	db  *gorm.DB
 	cfg *config.Config
 	wg  sync.WaitGroup
 }
+
 // NewService 创建日志审计服务。
 func NewService(db *gorm.DB, cfg *config.Config) *Service {
 	return &Service{db: db, cfg: cfg}
 }
+
 // Wait 等待所有异步写入任务完成（供优雅关闭调用）。
 func (s *Service) Wait() {
 	s.wg.Wait()
 }
+
 // WriteOperationLogAsync 异步写入一条操作日志。
 //
 // 调用方负责将空字符串字段归一化为 nil（通过 strPtrOrNil）。
@@ -44,10 +49,12 @@ func (s *Service) WriteOperationLogAsync(entry *models.AuditLogOperation) {
 		}
 	}()
 }
+
 // WriteOperationLog 同步写入一条操作日志（供测试使用）。
 func (s *Service) WriteOperationLog(entry *models.AuditLogOperation) error {
 	return s.db.Create(entry).Error
 }
+
 // ListAuditLogs 分页查询操作日志。
 //
 // v1.1（P1-3）：Count 后使用 Session(&gorm.Session{}) 隔离，避免
@@ -112,8 +119,9 @@ func (s *Service) ListAuditLogs(q AuditLogListQuery) (map[string]interface{}, er
 	if q.Keyword != "" {
 		like := "%" + q.Keyword + "%"
 		query = query.Where(
-			"detail LIKE ? OR username LIKE ? OR resource LIKE ?",
-			like, like, like,
+			"detail LIKE ? OR username LIKE ? OR resource LIKE ? "+
+				"OR resource_name LIKE ? OR request_id LIKE ?",
+			like, like, like, like, like,
 		)
 	}
 	var total int64
@@ -145,6 +153,7 @@ func (s *Service) ListAuditLogs(q AuditLogListQuery) (map[string]interface{}, er
 		"pages":     pages,
 	}, nil
 }
+
 // GetAuditLogDetail 获取日志详情。
 func (s *Service) GetAuditLogDetail(logID uint) (*AuditLogOut, error) {
 	var entry models.AuditLogOperation
@@ -156,6 +165,7 @@ func (s *Service) GetAuditLogDetail(logID uint) (*AuditLogOut, error) {
 	}
 	return serializeAuditLog(&entry), nil
 }
+
 // ExportAuditLogs 导出操作日志。
 // 返回：内容、MediaType、文件名。
 func (s *Service) ExportAuditLogs(q AuditLogExportQuery) ([]byte, string, string, error) {
@@ -218,8 +228,9 @@ func (s *Service) ExportAuditLogs(q AuditLogExportQuery) ([]byte, string, string
 	if q.Keyword != "" {
 		like := "%" + q.Keyword + "%"
 		query = query.Where(
-			"detail LIKE ? OR username LIKE ? OR resource LIKE ?",
-			like, like, like,
+			"detail LIKE ? OR username LIKE ? OR resource LIKE ? "+
+				"OR resource_name LIKE ? OR request_id LIKE ?",
+			like, like, like, like, like,
 		)
 	}
 	var logs []models.AuditLogOperation
@@ -251,6 +262,7 @@ func (s *Service) ExportAuditLogs(q AuditLogExportQuery) ([]byte, string, string
 	}
 	return content, "application/json; charset=utf-8", fmt.Sprintf("audit_logs_%s.json", timestamp), nil
 }
+
 // ParseTime 解析时间字符串，支持 RFC3339 与无时区 ISO 格式。
 func ParseTime(s string) (*time.Time, error) {
 	if s == "" {
@@ -269,25 +281,32 @@ func ParseTime(s string) (*time.Time, error) {
 	}
 	return nil, fmt.Errorf("invalid time format: %s", s)
 }
+
 // serializeAuditLog 将 ORM 对象序列化为响应结构。
 func serializeAuditLog(entry *models.AuditLogOperation) *AuditLogOut {
 	return &AuditLogOut{
-		ID:         entry.ID,
-		UserID:     entry.UserID,
-		Username:   entry.Username,
-		ModuleID:   entry.ModuleID,
-		Action:     entry.Action,
-		Resource:   entry.Resource,
-		ResourceID: entry.ResourceID,
-		Detail:     entry.Detail,
-		IP:         entry.IP,
-		UserAgent:  entry.UserAgent,
-		Status:     entry.Status,
-		ErrorCode:  entry.ErrorCode,
-		RequestID:  entry.RequestID,
-		CreatedAt:  formatDateTime(entry.CreatedAt),
+		ID:           entry.ID,
+		UserID:       entry.UserID,
+		Username:     entry.Username,
+		ModuleID:     entry.ModuleID,
+		Action:       entry.Action,
+		Resource:     entry.Resource,
+		ResourceID:   entry.ResourceID,
+		ResourceName: entry.ResourceName,
+		Detail:       entry.Detail,
+		Before:       entry.Before,
+		After:        entry.After,
+		Result:       entry.Result,
+		DurationMS:   entry.DurationMS,
+		IP:           entry.IP,
+		UserAgent:    entry.UserAgent,
+		Status:       entry.Status,
+		ErrorCode:    entry.ErrorCode,
+		RequestID:    entry.RequestID,
+		CreatedAt:    formatDateTime(entry.CreatedAt),
 	}
 }
+
 // toCSV 生成 CSV 内容（含 UTF-8 BOM），全部交由 encoding/csv 按 RFC 4180 转义。
 //
 // v1.1（P2-2）：逐条检查 w.Write 返回错误。
@@ -297,7 +316,8 @@ func toCSV(logs []models.AuditLogOperation) ([]byte, error) {
 	w := csv.NewWriter(buf)
 	if err := w.Write([]string{
 		"id", "user_id", "username", "module_id", "action", "resource",
-		"resource_id", "detail", "ip", "user_agent", "status",
+		"resource_id", "resource_name", "detail", "before", "after",
+		"result", "duration_ms", "ip", "user_agent", "status",
 		"error_code", "request_id", "created_at",
 	}); err != nil {
 		return nil, err
@@ -311,7 +331,12 @@ func toCSV(logs []models.AuditLogOperation) ([]byte, error) {
 			entry.Action,
 			strPtrToString(entry.Resource),
 			strPtrToString(entry.ResourceID),
+			strPtrToString(entry.ResourceName),
 			strPtrToString(entry.Detail),
+			strPtrToString(entry.Before),
+			strPtrToString(entry.After),
+			strPtrToString(entry.Result),
+			int64PtrToString(entry.DurationMS),
 			strPtrToString(entry.IP),
 			strPtrToString(entry.UserAgent),
 			entry.Status,
@@ -329,6 +354,7 @@ func toCSV(logs []models.AuditLogOperation) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
+
 // toJSON 生成 JSON 内容。
 func toJSON(logs []models.AuditLogOperation) ([]byte, error) {
 	items := make([]AuditLogOut, 0, len(logs))
@@ -357,4 +383,10 @@ func intPtrToString(p *int) string {
 		return ""
 	}
 	return strconv.Itoa(*p)
+}
+func int64PtrToString(p *int64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatInt(*p, 10)
 }

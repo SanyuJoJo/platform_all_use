@@ -34,14 +34,15 @@ func NewHandler(svc *Service) *Handler {
 //   - DELETE /menus/detail/:id       删除菜单
 func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	g := group.Group("/menus")
+	// /menus/routers 是前端动态路由的数据源，所有登录用户可访问。
 	g.GET("/routers", h.GetRouters)
-	g.GET("/tree", h.Tree)
-	g.GET("/micro-apps", h.ListMicroApps) // ★ 新增
-	g.GET("", h.List)
-	g.GET("/detail/:id", h.Get)
-	g.POST("", h.Create)
-	g.PUT("/detail/:id", h.Update)
-	g.DELETE("/detail/:id", h.Delete)
+	g.GET("/tree", middleware.RequirePermission("auth:menu:view"), h.Tree)
+	g.GET("/micro-apps", middleware.RequirePermission("auth:menu:view"), h.ListMicroApps)
+	g.GET("", middleware.RequirePermission("auth:menu:view"), h.List)
+	g.GET("/detail/:id", middleware.RequirePermission("auth:menu:view"), h.Get)
+	g.POST("", middleware.RequirePermission("auth:menu:create"), h.Create)
+	g.PUT("/detail/:id", middleware.RequirePermission("auth:menu:update"), h.Update)
+	g.DELETE("/detail/:id", middleware.RequirePermission("auth:menu:delete"), h.Delete)
 }
 
 // GetRouters 获取当前登录用户可见的前端路由树。
@@ -86,7 +87,7 @@ func (h *Handler) Tree(c *gin.Context) {
 
 // ListMicroApps 返回已知微应用列表，供菜单管理下拉使用。
 //
-// 权限：auth:menu:list（在 route_perm 种子里配置）。
+// 权限：auth:menu:view（在 route_perm 种子里配置）。
 func (h *Handler) ListMicroApps(c *gin.Context) {
 	items, err := h.svc.ListKnownMicroApps()
 	if err != nil {
