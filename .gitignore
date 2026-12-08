@@ -7,12 +7,17 @@
 /backend-go/data/
 /backend-go/logs/
 /backend-go/*.db
+/backend-go/*.db-wal
+/backend-go/*.db-shm
 /backend-go/*.sqlite
+/backend-go/*.sqlite-wal
+/backend-go/*.sqlite-shm
 /backend-go/*.log
 /backend-go/.env
 /backend-go/.env.bak.*
 /backend-go/coverage.out
 /backend-go/.air.toml
+/backend/bin/data/logs/
 
 # ============================================================
 # 前端
@@ -72,3 +77,33 @@ Thumbs.db
 # ============================================================
 /DEV_PLAN_win_local_ubuntu_remote.md
 /FREEZE_DIAGNOSIS_vbox_ubuntu.md
+
+# ============================================================
+# core 构建产物（v1.12 新增）
+# ============================================================
+/core/libs/bin/
+/core/run/
+/core/src/*.tar.gz
+/core/src/tengine-3.1.0/bin/
+/core/src/tengine-3.1.0/build
+/core/src/tool/bin/
+/core/libs/src/*.tar.gz
+/core/libs/src/ZLMediaKit/.claude/
+/core/libs/src/libsrtp-2.5.0/
+/core/libs/src/tongsuo/.openssl/
+/core/libs/src/tongsuo/OpenSSLConfig*.cmake
+/core/libs/src/tongsuo/*.pc
+/core/libs/src/tongsuo/*.pm
+/core/libs/src/tongsuo/apps/*.pl
+/core/libs/src/tongsuo/util/*.pl
+/core/libs/src/tongsuo/util/shlib_wrap.sh
+/core/libs/src/tongsuo/engines/*.s
+/core/libs/src/tongsuo/exporters/
+/core/libs/src/tongsuo/crypto/**/*.s
+/core/libs/src/tongsuo/crypto/buildinf.h
+/core/libs/src/tongsuo/crypto/params_idx.c
+/core/libs/src/tongsuo/include/crypto/*.h
+/core/libs/src/tongsuo/include/internal/param_names.h
+/core/libs/src/tongsuo/include/openssl/*.h
+/core/libs/src/tongsuo/providers/common/der/*_gen.c
+/core/libs/src/tongsuo/providers/common/include/prov/der_*.h
