@@ -70,6 +70,13 @@ http {
     default_type  application/octet-stream;
     access_log    ${LOG_DIR}/access.log;
     sendfile      on;
+
+    # HTTP Upgrade（Relay Agent 隧道等长连接）
+    map \$http_upgrade \$connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
     client_body_temp_path ${TMP_DIR}/client_body 2;
     proxy_temp_path       ${TMP_DIR}/proxy 2;
     fastcgi_temp_path     ${TMP_DIR}/fastcgi 2;
@@ -103,6 +110,11 @@ http {
         # 后端 REST（含音视频业务 /api/v1/live, /api/v1/media）
         location /api/ {
             proxy_pass http://${UPSTREAM};
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade           \$http_upgrade;
+            proxy_set_header Connection        \$connection_upgrade;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
             proxy_set_header Host              \$host;
             proxy_set_header X-Real-IP         \$remote_addr;
             proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;

@@ -34,20 +34,25 @@ type Features map[string]bool
 //
 // 字段与平台侧 license.PayloadV2 一一对应；客户端只读取与判定，不负责签发。
 type Payload struct {
-	LicenseKey        string        `json:"license_key"`
-	LicenseType       string        `json:"license_type"`
-	Customer          string        `json:"customer"`
-	MachineCode       string        `json:"machine_code"`
-	IssuedAt          time.Time     `json:"issued_at"`
-	NotBefore         time.Time     `json:"not_before"`
-	ExpiresAt         time.Time     `json:"expires_at"`
-	GraceDays         int           `json:"grace_days"`
-	MaxServices       int           `json:"max_services"`
-	ServiceQuotas     ServiceQuotas `json:"service_quotas"`
-	MaxUsers          int           `json:"max_users"`
-	AuthorizedModules []string      `json:"authorized_modules"`
-	Features          Features      `json:"features"`
-	Issuer            string        `json:"issuer"`
+	LicenseKey        string         `json:"license_key"`
+	LicenseType       string         `json:"license_type"`
+	Customer          string         `json:"customer"`
+	MachineCode       string         `json:"machine_code"`
+	MachineFPVersion  int            `json:"machine_fp_version,omitempty"`
+	IssuedAt          time.Time      `json:"issued_at"`
+	NotBefore         time.Time      `json:"not_before"`
+	ExpiresAt         time.Time      `json:"expires_at"`
+	GraceDays         int            `json:"grace_days"`
+	MaxServices       int            `json:"max_services"`
+	ServiceQuotas     ServiceQuotas  `json:"service_quotas"`
+	MaxUsers          int            `json:"max_users"`
+	AuthorizedModules []string       `json:"authorized_modules"`
+	Features          Features       `json:"features"`
+	Limits            map[string]int `json:"limits,omitempty"`
+	Issuer            string         `json:"issuer"`
+	LicenseID         string         `json:"license_id,omitempty"`
+	Nonce             string         `json:"nonce,omitempty"`
+	Sequence          int            `json:"sequence,omitempty"`
 }
 
 // document License 文件的外层结构。
@@ -160,6 +165,11 @@ func setPayloadField(p *Payload, key, val string) error {
 		p.Customer = val
 	case "machine_code":
 		p.MachineCode = val
+	case "machine_fp_version":
+		_, err := fmt.Sscanf(val, "%d", &p.MachineFPVersion)
+		if err != nil {
+			return newErr(CodeLicenseInvalid, "machine_fp_version 非法")
+		}
 	case "issued_at":
 		t, err := time.Parse(time.RFC3339, val)
 		if err != nil {
@@ -215,6 +225,21 @@ func setPayloadField(p *Payload, key, val string) error {
 		p.Features = Features(m)
 	case "issuer":
 		p.Issuer = val
+	case "license_id":
+		p.LicenseID = val
+	case "nonce":
+		p.Nonce = val
+	case "sequence":
+		_, err := fmt.Sscanf(val, "%d", &p.Sequence)
+		if err != nil {
+			return newErr(CodeLicenseInvalid, "sequence 非法")
+		}
+	case "limits":
+		var m map[string]int
+		if err := json.Unmarshal([]byte(val), &m); err != nil {
+			return newErr(CodeLicenseInvalid, "limits 非法")
+		}
+		p.Limits = m
 	}
 	return nil
 }

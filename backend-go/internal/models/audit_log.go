@@ -1,8 +1,10 @@
 package models
+
 import (
-	"time"
 	"gorm.io/gorm"
+	"time"
 )
+
 // AuditLogOperation 操作日志表（audit_log_operation）。
 //
 // 严格对应 Python SQLAlchemy 模型 src/modules/audit_log/models.py。
@@ -35,8 +37,10 @@ type AuditLogOperation struct {
 	RequestID    *string   `gorm:"size:36;index" json:"request_id"`
 	CreatedAt    time.Time `gorm:"not null;default:CURRENT_TIMESTAMP;index" json:"created_at"`
 }
+
 // TableName 指定表名。
 func (AuditLogOperation) TableName() string { return "audit_log_operation" }
+
 // EnsureAuditLogTable 确保审计日志表存在（仅供开发/测试使用）。
 //
 // v1.2（P1-NEW-2）：

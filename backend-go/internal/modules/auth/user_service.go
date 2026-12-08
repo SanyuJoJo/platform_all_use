@@ -247,6 +247,10 @@ func (s *Service) CreateUser(req UserCreate, operatorID uint, operatorName strin
 	}
 	var createdID uint
 	txErr := s.db.Transaction(func(tx *gorm.DB) error {
+		// 原子占位：与用户创建同事务，失败自动回滚。
+		if err := reserveUserQuota(tx); err != nil {
+			return err
+		}
 		var roles []models.Role
 		if len(roleIDs) > 0 {
 			if err := tx.Where("id IN ?", roleIDs).Find(&roles).Error; err != nil {
@@ -416,6 +420,9 @@ func (s *Service) DeleteUser(userID uint, operatorID uint, operatorName string) 
 			return err
 		}
 		if err := tx.Delete(&models.User{}, userID).Error; err != nil {
+			return err
+		}
+		if err := releaseUserQuota(tx); err != nil {
 			return err
 		}
 		return nil

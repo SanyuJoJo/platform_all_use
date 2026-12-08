@@ -51,6 +51,8 @@ type PayloadV2 struct {
 	Customer string `json:"customer"`
 	// MachineCode 绑定的机器码；空字符串表示不限机器。
 	MachineCode string `json:"machine_code"`
+	// MachineFPVersion 机器指纹算法版本（v2 扩展，旧文件为空/1）。
+	MachineFPVersion int `json:"machine_fp_version,omitempty"`
 	// IssuedAt 签发时间。
 	IssuedAt time.Time `json:"issued_at"`
 	// NotBefore 生效时间；早于该时间视为未授权。
@@ -69,8 +71,16 @@ type PayloadV2 struct {
 	AuthorizedModules []string `json:"authorized_modules"`
 	// Features 功能开关。
 	Features FeatureFlags `json:"features"`
+	// Limits 节点/并发等扩展限制（v2 扩展，旧文件为空）。
+	Limits map[string]int `json:"limits,omitempty"`
 	// Issuer 签发方标识（排障用：区分测试签发与正式签发）。
 	Issuer string `json:"issuer"`
+	// LicenseID 全局唯一授权 ID（v2 扩展，旧文件为空）。
+	LicenseID string `json:"license_id,omitempty"`
+	// Nonce 每次签发唯一随机数（v2 扩展，旧文件为空）。
+	Nonce string `json:"nonce,omitempty"`
+	// Sequence 同一 license_id 的签发序号（v2 扩展，旧文件为空）。
+	Sequence int `json:"sequence,omitempty"`
 
 	// ---- 以下字段不参与签名 ----
 
@@ -105,12 +115,16 @@ func (p *PayloadV2) canonicalMap() map[string]interface{} {
 	for k, v := range p.Features {
 		features[k] = v
 	}
+	limits := make(map[string]interface{}, len(p.Limits))
+	for k, v := range p.Limits {
+		limits[k] = int64(v)
+	}
 	modules := make([]interface{}, 0, len(p.AuthorizedModules))
 	for _, m := range p.AuthorizedModules {
 		modules = append(modules, m)
 	}
 
-	return map[string]interface{}{
+	m := map[string]interface{}{
 		"license_key":        p.LicenseKey,
 		"license_type":       p.LicenseType,
 		"customer":           p.Customer,
@@ -126,6 +140,23 @@ func (p *PayloadV2) canonicalMap() map[string]interface{} {
 		"features":           features,
 		"issuer":             p.Issuer,
 	}
+	// v2 扩展字段：只在非空时参与 canonical，保证旧授权的 canonical 不变。
+	if p.LicenseID != "" {
+		m["license_id"] = p.LicenseID
+	}
+	if p.Nonce != "" {
+		m["nonce"] = p.Nonce
+	}
+	if p.Sequence > 0 {
+		m["sequence"] = float64(p.Sequence)
+	}
+	if len(p.Limits) > 0 {
+		m["limits"] = limits
+	}
+	if p.MachineFPVersion > 0 {
+		m["machine_fp_version"] = float64(p.MachineFPVersion)
+	}
+	return m
 }
 
 // Canonical 返回参与签名的规范化 JSON 字符串。
@@ -156,6 +187,10 @@ func (p *PayloadV2) ToMap() map[string]interface{} {
 	for k, v := range p.Features {
 		features[k] = v
 	}
+	limits := make(map[string]interface{}, len(p.Limits))
+	for k, v := range p.Limits {
+		limits[k] = int64(v)
+	}
 	modules := make([]interface{}, 0, len(p.AuthorizedModules))
 	for _, m := range p.AuthorizedModules {
 		modules = append(modules, m)
@@ -174,7 +209,12 @@ func (p *PayloadV2) ToMap() map[string]interface{} {
 		"max_users":          float64(p.MaxUsers),
 		"authorized_modules": modules,
 		"features":           features,
+		"limits":             limits,
 		"issuer":             p.Issuer,
+		"license_id":         p.LicenseID,
+		"nonce":              p.Nonce,
+		"sequence":           float64(p.Sequence),
+		"machine_fp_version": float64(p.MachineFPVersion),
 	}
 }
 
@@ -217,6 +257,10 @@ func ValidateV2Payload(p *PayloadV2) error {
 	if p.MaxUsers < 0 {
 		return newInvalidFileError(fmt.Sprintf(
 			"License 用户数上限不能为负数：%d", p.MaxUsers))
+	}
+	if p.MachineFPVersion < 0 || p.MachineFPVersion > DefaultMachineFPVersion {
+		return newInvalidFileError(fmt.Sprintf(
+			"License machine_fp_version 不支持：%d", p.MachineFPVersion))
 	}
 
 	for service, quota := range p.ServiceQuotas {
@@ -348,6 +392,12 @@ const (
 	StateGrace LicenseState = "grace"
 	// StateExpired 过期且宽限期已过（不可用）。
 	StateExpired LicenseState = "expired"
+	// StateMissing 未导入授权。
+	StateMissing LicenseState = "missing"
+	// StateRevoked 授权已吊销。
+	StateRevoked LicenseState = "revoked"
+	// StateInvalid 授权内容/机器绑定无效。
+	StateInvalid LicenseState = "invalid"
 )
 
 // Status 计算在给定时刻 now 的状态。

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
 	"io"
 	"net/http"
 	"net/url"
@@ -23,11 +24,21 @@ import (
 // Handler License 管理路由处理器。
 type Handler struct {
 	svc *Service
+	// vendorTools 仅厂商签发环境启用 parse-request 等厂商工具。
+	vendorTools bool
 }
 
 // NewHandler 创建 License 管理路由处理器。
 func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
+}
+
+// EnableVendorTools 启用仅厂商使用的工具路由。
+//
+// 客户构建没有厂商私钥，main 会在私钥缺失时保持关闭，
+// 使 parse-request 等厂商接口返回 404 而不是暴露给客户。
+func (h *Handler) EnableVendorTools(enabled bool) {
+	h.vendorTools = enabled
 }
 
 // RegisterRoutes 注册 License 管理路由（受保护）。
@@ -39,11 +50,13 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	licenses.GET("/machine-code", middleware.RequirePermission("license:license:view"), h.GetMachineCode)
 	// 客户端下载"本机申请文件"，拿到签发端申请授权。
 	licenses.GET("/machine-request", middleware.RequirePermission("license:license:view"), h.GetMachineRequest)
-	// 服务端解析粘贴/上传的申请串：解析机器码，并校验申请串完整性（是否被篡改）。
-	licenses.POST("/parse-request", middleware.RequirePermission("license:license:view"), h.ParseRequest)
+	if h.vendorTools {
+		// 仅厂商签发环境：解析客户提交的申请串。
+		licenses.POST("/parse-request", middleware.RequirePermission("license:center:manage"), h.ParseRequest)
+	}
 	licenses.POST("/import", middleware.RequirePermission("license:license:create"), h.Import)
-	licenses.POST("/activate", middleware.RequirePermission("license:license:create"), h.Activate)
 	licenses.GET("/modules", middleware.RequirePermission("license:license:view"), h.GetModules)
+	licenses.GET("/clock", middleware.RequirePermission("license:license:view"), h.GetClock)
 }
 
 // GetMachineRequest 生成"本机申请文件"。
@@ -51,6 +64,12 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 // 文件只包含机器标识与运行环境，不包含任何密钥：
 // 客户端把它交给签发端，签发端据此绑定机器码生成 .lic。
 func (h *Handler) GetMachineRequest(c *gin.Context) {
+	if res, err := h.svc.BuildMachineRequest(); err == nil {
+		response.Success(c, res, "success")
+		return
+	} else {
+		log.Debug().Err(err).Msg("生成密封申请失败，回退旧格式")
+	}
 	host, _ := os.Hostname()
 	mc := GetMachineCode()
 
@@ -201,6 +220,26 @@ func (h *Handler) ParseRequest(c *gin.Context) {
 			exception.CodeValidationFail, "请求参数校验失败", err.Error())
 		return
 	}
+	if payload, sealed, err := h.svc.ParseMachineRequest(req.RequestString); sealed {
+		if err != nil {
+			response.Error(c, http.StatusBadRequest,
+				exception.CodeLicenseDecryptFailed, "申请文件无效或无法解密", nil)
+			return
+		}
+		response.Success(c, gin.H{
+			"format":       "plrq1",
+			"machine_code": payload["machine_code"],
+			"fp_version":   payload["fp_version"],
+			"install_id":   payload["install_id"],
+			"install_pub":  payload["install_pub"],
+			"hostname":     payload["hostname"],
+			"platform":     payload["platform"],
+			"integrity_ok": true,
+			"signature_ok": true,
+			"created_at":   payload["created_at"],
+		}, "success")
+		return
+	}
 	info := ParseMachineRequestString(req.RequestString)
 	if info == nil {
 		response.Error(c, http.StatusBadRequest,
@@ -209,6 +248,7 @@ func (h *Handler) ParseRequest(c *gin.Context) {
 	}
 	integrityOK, _ := info["integrity_ok"].(bool)
 	response.Success(c, gin.H{
+		"format":       "request-v2",
 		"machine_code": info["machine_code"],
 		"hostname":     info["hostname"],
 		"integrity_ok": integrityOK,
@@ -216,7 +256,7 @@ func (h *Handler) ParseRequest(c *gin.Context) {
 }
 
 func (h *Handler) GetMachineCode(c *gin.Context) {
-	response.Success(c, gin.H{"machine_code": GetMachineCode()}, "success")
+	response.Success(c, gin.H{"machine_code": h.svc.CurrentMachineCode()}, "success")
 }
 
 // GetStatus 获取 License 状态。
@@ -237,6 +277,11 @@ func (h *Handler) GetModules(c *gin.Context) {
 		return
 	}
 	response.Success(c, data, "success")
+}
+
+// GetClock 获取授权时钟诊断信息（不含密钥与内部路径）。
+func (h *Handler) GetClock(c *gin.Context) {
+	response.Success(c, h.svc.GetClockState(), "success")
 }
 
 // Import 导入 License（multipart/form-data）。
@@ -273,7 +318,7 @@ func (h *Handler) Import(c *gin.Context) {
 		if !extOK {
 			response.Error(c, http.StatusBadRequest,
 				exception.CodeLicenseInvalidFile,
-				"License 文件扩展名无效，仅支持 .lic / .json", nil)
+				"License 文件扩展名无效，仅支持 .plic / .lic / .json", nil)
 			return
 		}
 		f, err := file.Open()
@@ -295,7 +340,6 @@ func (h *Handler) Import(c *gin.Context) {
 			return
 		}
 	}
-	activationCode := c.PostForm("activation_code")
 	// 支持粘贴 License 文本：优先用 multipart 的 license_text，其次尝试 JSON body。
 	licenseText := strings.TrimSpace(c.PostForm("license_text"))
 	if licenseText == "" {
@@ -311,39 +355,12 @@ func (h *Handler) Import(c *gin.Context) {
 	if fileContent == nil && licenseText != "" {
 		fileContent = []byte(licenseText)
 	}
-	licenseObj, err := h.svc.ImportLicense(fileContent, activationCode, operatorID, operatorName)
+	licenseObj, err := h.svc.ImportLicense(fileContent, operatorID, operatorName)
 	if err != nil {
 		handleError(c, err)
 		return
 	}
 	response.Success(c, SerializeLicenseForImport(licenseObj), "License 导入成功")
-}
-
-// Activate 在线激活。
-func (h *Handler) Activate(c *gin.Context) {
-	operatorID, operatorName, ok := currentOperator(c)
-	if !ok {
-		response.Error(c, http.StatusUnauthorized,
-			exception.CodeAuthUnauthorized, "未认证", nil)
-		return
-	}
-	var req LicenseActivateReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusUnprocessableEntity,
-			exception.CodeValidationFail, "请求参数校验失败",
-			gin.H{"errors": []map[string]interface{}{
-				{"type": "validation", "msg": err.Error()},
-			}})
-		return
-	}
-	licenseObj, err := h.svc.ActivateLicense(
-		req.ActivationCode, req.MachineCode, operatorID, operatorName,
-	)
-	if err != nil {
-		handleError(c, err)
-		return
-	}
-	response.Success(c, SerializeLicenseForImport(licenseObj), "License 激活成功")
 }
 
 // currentOperator 从 gin.Context 获取操作者 ID 与用户名。

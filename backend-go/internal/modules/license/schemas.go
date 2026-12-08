@@ -7,15 +7,24 @@ import "time"
 // 严格对应 Python 版 LicenseStatusOut：不含 machine_code / current_machine_code
 // 字段（v1.1 起已移除），机器码信息仅用于服务端日志排障。
 type LicenseStatusOut struct {
-	IsValid           bool     `json:"is_valid"`
-	LicenseType       *string  `json:"license_type"`
-	ExpiresAt         *string  `json:"expires_at"`
-	DaysRemaining     *int     `json:"days_remaining"`
-	MaxUsers          *int     `json:"max_users"`
-	CurrentUsers      int      `json:"current_users"`
-	AuthorizedModules []string `json:"authorized_modules"`
-	IsExpired         bool     `json:"is_expired"`
-	IsExpiringSoon    bool     `json:"is_expiring_soon"`
+	IsValid           bool            `json:"is_valid"`
+	State             string          `json:"state"`
+	LicenseType       *string         `json:"license_type"`
+	ExpiresAt         *string         `json:"expires_at"`
+	DaysRemaining     *int            `json:"days_remaining"`
+	MaxUsers          *int            `json:"max_users"`
+	CurrentUsers      int             `json:"current_users"`
+	ServiceQuotas     map[string]int  `json:"service_quotas,omitempty"`
+	Features          map[string]bool `json:"features,omitempty"`
+	Limits            map[string]int  `json:"limits,omitempty"`
+	AuthorizedModules []string        `json:"authorized_modules"`
+	IsExpired         bool            `json:"is_expired"`
+	IsExpiringSoon    bool            `json:"is_expiring_soon"`
+	IsInGrace         bool            `json:"is_in_grace"`
+	MachineMatched    bool            `json:"machine_matched"`
+	ClockSource       string          `json:"clock_source"`
+	ClockWatermark    string          `json:"clock_watermark,omitempty"`
+	ClockAnomaly      string          `json:"clock_anomaly,omitempty"`
 }
 
 // LicenseImportResp License 导入/激活响应。

@@ -29,6 +29,33 @@ export function resolveView(component?: string): (() => Promise<unknown>) | null
   return null
 }
 
+/**
+ * 过滤掉“菜单可见但组件无法解析”的节点。
+ *
+ * 否则 buildRoutes 会静默跳过该路由，但侧边栏仍然渲染菜单，
+ * 用户点击后没有任何反应（表现为偶现菜单失效）。
+ */
+export function filterRoutableTree(nodes: RouteNode[]): RouteNode[] {
+  const out: RouteNode[] = []
+  for (const node of nodes) {
+    const children = node.children?.length ? filterRoutableTree(node.children) : undefined
+
+    if (node.type === 'directory') {
+      if (children?.length) out.push({ ...node, children })
+      continue
+    }
+
+    if (!node.component) {
+      if (children?.length) out.push({ ...node, children })
+      continue
+    }
+
+    if (!resolveView(node.component)) continue
+    out.push(children ? { ...node, children } : node)
+  }
+  return out
+}
+
 /** 后端路由树 → vue-router 路由（注册到 Layout 下） */
 export function buildRoutes(nodes: RouteNode[]): RouteRecordRaw[] {
   const out: RouteRecordRaw[] = []

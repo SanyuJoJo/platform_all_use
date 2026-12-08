@@ -64,28 +64,62 @@ func (s *Service) CheckServiceQuota(service string, current int) error {
 	return nil
 }
 
+// CheckFeature 校验授权功能开关。
+//
+// 语义：未声明的功能默认关闭，只有显式 true 才放行。
+func (s *Service) CheckFeature(feature string) error {
+	licenseObj, err := s.loadActiveLicense()
+	if err != nil {
+		return exception.New(exception.CodeInternalError, "查询 License 失败", 500, nil)
+	}
+	if licenseObj == nil {
+		return exception.New(exception.CodeLicenseNotFound, "License不存在", 404, nil)
+	}
+	if err := s.checkLicenseUsable(licenseObj); err != nil {
+		return err
+	}
+	if !bool(licenseObj.Features[feature]) {
+		return exception.New(
+			exception.CodeLicenseFeatureNotAuth,
+			fmt.Sprintf("功能未授权：%s", feature),
+			403, nil,
+		)
+	}
+	return nil
+}
+
+// CheckLimit 校验扩展限制（节点数/并发等）。
+//
+// limit 未配置或 <=0 表示不限制；current 为当前已使用数量。
+func (s *Service) CheckLimit(name string, current int) error {
+	licenseObj, err := s.loadActiveLicense()
+	if err != nil {
+		return exception.New(exception.CodeInternalError, "查询 License 失败", 500, nil)
+	}
+	if licenseObj == nil {
+		return exception.New(exception.CodeLicenseNotFound, "License不存在", 404, nil)
+	}
+	if err := s.checkLicenseUsable(licenseObj); err != nil {
+		return err
+	}
+	limit := int(licenseObj.Limits[name])
+	if limit > 0 && current >= limit {
+		return exception.New(
+			exception.CodeLicenseServiceQuota,
+			fmt.Sprintf("授权限制 %s 已达上限：%d/%d", name, current, limit),
+			400, nil,
+		)
+	}
+	return nil
+}
+
 // checkLicenseUsable 校验 License 处于可用期（生效、未过期、机器匹配）。
 //
 // 宽限期内视为可用：与 v2 payload 的 GraceDays 语义一致，
 // 客户来不及续费时业务不应立刻中断。
 func (s *Service) checkLicenseUsable(licenseObj *models.License) error {
-	now := utcNowNaive()
-
-	if notBefore := licenseObj.EffectiveNotBefore(); !notBefore.IsZero() && now.Before(notBefore) {
-		return exception.New(
-			exception.CodeLicenseNotStarted,
-			fmt.Sprintf("License 尚未生效（生效时间 %s）", notBefore.UTC().Format("2006-01-02")),
-			400, nil,
-		)
-	}
-	if now.After(licenseObj.GraceEnd()) {
-		return exception.New(exception.CodeLicenseExpired, "License 已过期", 400, nil)
-	}
-	if licenseObj.MachineCode != nil && *licenseObj.MachineCode != "" &&
-		*licenseObj.MachineCode != GetMachineCode() {
-		return exception.New(exception.CodeLicenseMachineMismatch, "机器码不匹配", 400, nil)
-	}
-	return nil
+	ev := s.evaluateLicense(licenseObj)
+	return ev.availabilityError()
 }
 
 // CountInstances 统计某表的行数，作为"当前已用实例数"。
@@ -102,17 +136,16 @@ func CountInstances(db *gorm.DB, table string) (int, error) {
 
 // GuardOptions 强制点策略。
 type GuardOptions struct {
-	// AllowWhenMissing 未导入 License 时是否放行（默认 true）。
+	// AllowWhenMissing 未导入 License 时是否放行。
 	//
-	// 升级到本版本时，存量环境通常尚未导入 License。
-	// 若默认阻断，"升级"就等于"停服"，而"未导入"并不等于"未付费"。
-	// 需要严格管控的环境显式设为 false。
+	// 商业版默认 false（fail-closed）：删除 License 不能变成"永久免费"。
+	// 仅开发/评估环境可显式设为 true。
 	AllowWhenMissing bool
 }
 
-// DefaultGuardOptions 默认策略：未导入 License 时放行。
+// DefaultGuardOptions 默认策略：未导入 License 时阻断。
 func DefaultGuardOptions() GuardOptions {
-	return GuardOptions{AllowWhenMissing: true}
+	return GuardOptions{AllowWhenMissing: false}
 }
 
 // ShouldBlock 判断给定 License 校验错误是否应阻断当前操作。

@@ -15,6 +15,12 @@
       </t-space>
 
       <t-loading :loading="loading" :text="'加载中...'">
+        <t-alert
+          v-if="licenseStatus?.clock_anomaly"
+          theme="warning"
+          :message="'检测到系统时间异常（' + licenseStatus.clock_anomaly + '），授权仍按安全时间计算，回拨不会延长有效期。'"
+          style="margin-bottom: 16px"
+        />
         <t-card
           v-if="licenseStatus"
           :title="'License 状态 (' + licenseStatus.license_type + ')'"
@@ -22,9 +28,9 @@
           hoverable
         >
           <t-descriptions :column="2" bordered>
-            <t-descriptions-item label="有效性">
+            <t-descriptions-item label="授权状态">
               <t-tag :theme="licenseStatus.is_valid ? 'success' : 'danger'" variant="light">
-                {{ licenseStatus.is_valid ? '有效' : '无效' }}
+                {{ stateText(licenseStatus.state) }}
               </t-tag>
             </t-descriptions-item>
             <t-descriptions-item label="类型">{{ licenseStatus.license_type }}</t-descriptions-item>
@@ -58,6 +64,20 @@
                 <span v-if="!licenseStatus.authorized_modules.length">无</span>
               </t-space>
             </t-descriptions-item>
+            <t-descriptions-item label="宽限期">
+              <t-tag :theme="licenseStatus.is_in_grace ? 'warning' : 'default'" variant="light">
+                {{ licenseStatus.is_in_grace ? '宽限期内' : '否' }}
+              </t-tag>
+            </t-descriptions-item>
+            <t-descriptions-item label="机器绑定">
+              <t-tag :theme="licenseStatus.machine_matched ? 'success' : 'danger'" variant="light">
+                {{ licenseStatus.machine_matched ? '匹配' : '不匹配' }}
+              </t-tag>
+            </t-descriptions-item>
+            <t-descriptions-item label="授权时钟" :span="2">
+              {{ licenseStatus.clock_source || '-' }}
+              <span v-if="licenseStatus.clock_watermark">（水位 {{ licenseStatus.clock_watermark }}）</span>
+            </t-descriptions-item>
             <t-descriptions-item label="是否过期" :span="2">
               <t-tag :theme="licenseStatus.is_expired ? 'danger' : 'success'" variant="light">
                 {{ licenseStatus.is_expired ? '已过期' : '未过期' }}
@@ -65,7 +85,7 @@
             </t-descriptions-item>
             <t-descriptions-item label="即将过期" :span="2">
               <t-tag :theme="licenseStatus.is_expiring_soon ? 'warning' : 'default'" variant="light">
-                {{ licenseStatus.is_expiring_soon ? '是（剩余≤30天）' : '否' }}
+                {{ licenseStatus.is_expiring_soon ? '是（剩余≤7天）' : '否' }}
               </t-tag>
             </t-descriptions-item>
           </t-descriptions>
@@ -88,6 +108,21 @@ import type { LicenseStatus } from '@/types';
 const licenseStatus = ref<LicenseStatus | null>(null);
 const loading = ref(false);
 const showImportModal = ref(false);
+
+const STATE_TEXT: Record<string, string> = {
+  active: '有效',
+  expiring_soon: '即将到期',
+  grace: '宽限期内',
+  expired: '已过期',
+  pending: '尚未生效',
+  missing: '未导入',
+  revoked: '已吊销',
+  invalid: '无效',
+};
+
+function stateText(state: string): string {
+  return STATE_TEXT[state] || state || '未知';
+}
 
 async function fetchStatus() {
   loading.value = true;

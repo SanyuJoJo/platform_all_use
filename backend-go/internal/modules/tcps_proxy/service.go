@@ -168,7 +168,12 @@ func (s *Service) Create(req *ProxyCreateReq) (*PlatformTCPSProxy, error) {
 
 		Status: StatusStopped,
 	}
-	if err := s.db.Create(p).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := reserveServiceQuota(tx, "tcps_proxy"); err != nil {
+			return err
+		}
+		return tx.Create(p).Error
+	}); err != nil {
 		if isUniqueViolation(err) {
 			return nil, newErr(ErrNameConflict, "服务名称已存在", req.ServiceName)
 		}
@@ -301,7 +306,12 @@ func (s *Service) Delete(serviceID string) error {
 	if p.IsRunning() {
 		return newErr(ErrRunningConflict, "实例运行中，禁止删除", serviceID)
 	}
-	if err := s.db.Delete(&PlatformTCPSProxy{}, "service_id = ?", serviceID).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&PlatformTCPSProxy{}, "service_id = ?", serviceID).Error; err != nil {
+			return err
+		}
+		return releaseServiceQuota(tx, "tcps_proxy")
+	}); err != nil {
 		return err
 	}
 	_ = s.kv.RemoveKV(p)

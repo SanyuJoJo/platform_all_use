@@ -4,10 +4,10 @@ package license
 var LicenseTypes = []string{"trial", "standard", "enterprise"}
 
 // LicenseFileExtensions License 文件允许的扩展名。
-var LicenseFileExtensions = []string{".lic", ".json"}
+var LicenseFileExtensions = []string{".lic", ".json", ".plic"}
 
-// LicenseFileMaxSize License 文件最大大小（1MB，防止内存爆炸）。
-const LicenseFileMaxSize = 1 * 1024 * 1024
+// LicenseFileMaxSize License 文件最大大小（2MB，与 licensecodec MaxTextLen 对齐）。
+const LicenseFileMaxSize = 2 * 1024 * 1024
 
 // ExpiringSoonDays 过期提醒阈值（天）。
 const ExpiringSoonDays = 7

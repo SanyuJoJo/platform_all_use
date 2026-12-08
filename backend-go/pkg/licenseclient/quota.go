@@ -100,7 +100,13 @@ func (c *Client) CheckModule(ctx context.Context, moduleID string) error {
 		return err
 	}
 
-	if !p.Usable(c.opts.Now()) {
+	now := c.opts.Now()
+	switch p.State(now) {
+	case StatePending:
+		return newErr(CodeLicenseNotStarted, "License 尚未生效")
+	case StateActive, StateExpiringSoon, StateGrace:
+		// 可用
+	default:
 		return newErr(CodeLicenseExpired, "License 已过期")
 	}
 	if !p.HasModule(moduleID) {

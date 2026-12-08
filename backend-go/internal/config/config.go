@@ -79,8 +79,26 @@ type Config struct {
 
 	// ---------- License ----------
 	LicenseSecretKey           string
-	LicenseActivationURL       string
 	LicenseMachineCodeOverride string
+	// LicenseClockFile 时钟水位文件副本路径；为空时由 InstallRoot 派生。
+	LicenseClockFile string
+	// LicenseAllowMissing 未导入 License 时是否放行；商业版默认 false。
+	LicenseAllowMissing bool
+	// LicenseAllowV1 是否允许导入 v1(HMAC) 旧格式；nil 视为关闭。
+	// 只影响新导入；已落库的旧授权仍可运行时验签，避免升级后失效。
+	LicenseAllowV1 *bool
+	// LicenseAllowPlaintextV2 是否允许导入未密封的 v2 明文格式；nil 视为关闭。
+	LicenseAllowPlaintextV2 *bool
+	// LicenseInstallDir 安装密钥目录（私钥 0600，公钥 0644）。
+	LicenseInstallDir string
+	// LicenseVendorEncPub 厂商加密公钥（产品侧用于密封申请）。
+	LicenseVendorEncPub string
+	// LicenseVendorEncPriv 厂商加密私钥（仅厂商环境用于解申请）。
+	LicenseVendorEncPriv string
+	// LicenseSignKid 签发公钥 ID。
+	LicenseSignKid string
+	// LicenseEncKid 厂商加密密钥 ID。
+	LicenseEncKid string
 
 	// ---------- License 签发中心 ----------
 	//
@@ -390,8 +408,16 @@ func Load() (*Config, []Warning, error) {
 
 		// License
 		LicenseSecretKey:           v.GetString("LICENSE_SECRET_KEY"),
-		LicenseActivationURL:       v.GetString("LICENSE_ACTIVATION_URL"),
 		LicenseMachineCodeOverride: v.GetString("LICENSE_MACHINE_CODE_OVERRIDE"),
+		LicenseClockFile:           v.GetString("LICENSE_CLOCK_FILE"),
+		LicenseAllowMissing:        v.GetBool("LICENSE_ALLOW_MISSING"),
+		LicenseAllowV1:             optionalBool(v, "LICENSE_ALLOW_V1"),
+		LicenseAllowPlaintextV2:    optionalBool(v, "LICENSE_ALLOW_PLAINTEXT_V2"),
+		LicenseInstallDir:          v.GetString("LICENSE_INSTALL_DIR"),
+		LicenseVendorEncPub:        v.GetString("LICENSE_VENDOR_ENC_PUB"),
+		LicenseVendorEncPriv:       v.GetString("LICENSE_VENDOR_ENC_PRIV"),
+		LicenseSignKid:             v.GetString("LICENSE_SIGN_KID"),
+		LicenseEncKid:              v.GetString("LICENSE_ENC_KID"),
 
 		// 前端动态菜单
 		FrontendConfigPath: v.GetString("FRONTEND_CONFIG_PATH"),
@@ -516,6 +542,29 @@ func applyPathConfig(cfg *Config, v *viper.Viper) {
 		v.GetString("PLATS_LICENSE_PUBLIC_KEY"),
 		filepath.Join(installRoot, "core", "conf", "license_pub.pem"),
 	)
+	// 时钟水位文件副本放在数据目录；与 DB 副本互为兜底。
+	cfg.LicenseClockFile = cleanAbs(
+		v.GetString("PLATS_LICENSE_CLOCK_FILE"),
+		filepath.Join(installRoot, "data", ".license_clock"),
+	)
+	cfg.LicenseInstallDir = cleanAbs(
+		v.GetString("PLATS_LICENSE_INSTALL_DIR"),
+		filepath.Join(installRoot, "data", "license", "install"),
+	)
+	cfg.LicenseVendorEncPub = cleanAbs(
+		v.GetString("PLATS_LICENSE_VENDOR_ENC_PUB"),
+		filepath.Join(installRoot, "core", "conf", "license_enc_pub.pem"),
+	)
+	cfg.LicenseVendorEncPriv = cleanAbs(
+		v.GetString("PLATS_LICENSE_VENDOR_ENC_PRIV"),
+		filepath.Join(installRoot, "core", "conf", "license_enc_priv.pem"),
+	)
+	if strings.TrimSpace(cfg.LicenseSignKid) == "" {
+		cfg.LicenseSignKid = "lic-2026-01"
+	}
+	if strings.TrimSpace(cfg.LicenseEncKid) == "" {
+		cfg.LicenseEncKid = "enc-2026-01"
+	}
 
 	// 证书路径
 	certRoot := cleanAbs(
@@ -684,6 +733,15 @@ func cleanAbs(p, def string) string {
 		return filepath.Clean(p)
 	}
 	return filepath.Clean(abs)
+}
+
+// optionalBool 返回显式配置的布尔开关；未配置时返回 nil（由调用方决定默认值）。
+func optionalBool(v *viper.Viper, key string) *bool {
+	if v == nil || !v.IsSet(key) {
+		return nil
+	}
+	b := v.GetBool(key)
+	return &b
 }
 
 // Atoui 安全字符串转 int。

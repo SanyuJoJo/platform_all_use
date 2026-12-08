@@ -1,8 +1,16 @@
 package tcps_proxy
 
+import "gorm.io/gorm"
+
 // LicenseServiceChecker 服务数量配额校验。
 type LicenseServiceChecker interface {
 	CheckServiceQuota(service string, current int) error
+}
+
+// LicenseServiceReserver 可选：在业务事务内原子占位。
+type LicenseServiceReserver interface {
+	ReserveServiceQuota(tx *gorm.DB, service string) error
+	ReleaseServiceQuota(tx *gorm.DB, service string) error
 }
 
 var licenseServiceChecker LicenseServiceChecker
@@ -30,4 +38,18 @@ func (s *Service) checkCreateQuota() error {
 		return err
 	}
 	return checkServiceQuota("tcps_proxy", int(n))
+}
+
+func reserveServiceQuota(tx *gorm.DB, service string) error {
+	if r, ok := licenseServiceChecker.(LicenseServiceReserver); ok {
+		return r.ReserveServiceQuota(tx, service)
+	}
+	return nil
+}
+
+func releaseServiceQuota(tx *gorm.DB, service string) error {
+	if r, ok := licenseServiceChecker.(LicenseServiceReserver); ok {
+		return r.ReleaseServiceQuota(tx, service)
+	}
+	return nil
 }

@@ -5,41 +5,90 @@ import (
 	"backend-go/internal/exception"
 	"backend-go/internal/models"
 	"backend-go/internal/modules/auth"
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
-	"io"
-	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Service License 管理服务。
 type Service struct {
-	db         *gorm.DB
-	cfg        *config.Config
-	httpClient *http.Client
+	db    *gorm.DB
+	cfg   *config.Config
+	clock Clock
+
+	verifyMu    sync.Mutex
+	verifyCache map[string]verifyCacheEntry
+}
+
+type verifyCacheEntry struct {
+	at  time.Time
+	err error
 }
 
 // NewService 创建 License 管理服务。
 func NewService(db *gorm.DB, cfg *config.Config) *Service {
-	return &Service{
-		db:         db,
-		cfg:        cfg,
-		httpClient: &http.Client{Timeout: 10 * time.Second},
+	svc := &Service{
+		db:          db,
+		cfg:         cfg,
+		clock:       NewSystemClock(NewMultiClockStore(NewDBClockStore(db)), DefaultClockTolerances()),
+		verifyCache: map[string]verifyCacheEntry{},
 	}
+	if cfg != nil && strings.TrimSpace(cfg.LicenseClockFile) != "" {
+		stores := []ClockStore{
+			NewDBClockStore(db),
+			NewFileClockStore(cfg.LicenseClockFile),
+			NewFileClockStore(cfg.LicenseClockFile + ".state"),
+		}
+		svc.clock = NewSystemClock(NewMultiClockStore(stores...), DefaultClockTolerances())
+	}
+	if sc, ok := svc.clock.(*SystemClock); ok {
+		sc.SetFloorProvider(svc.licenseFloor)
+	}
+	return svc
+}
+
+// licenseFloor 返回当前 active License 的生效时间地板。
+//
+// 只做最小查询，不调用 loadActiveLicense，避免与时钟初始化递归。
+func (s *Service) licenseFloor() time.Time {
+	if s == nil || s.db == nil {
+		return time.Time{}
+	}
+	var lic models.License
+	if err := s.db.Where("is_active = ?", 1).
+		Order("expires_at DESC").Limit(1).First(&lic).Error; err != nil {
+		return time.Time{}
+	}
+	// 地板只取签发时间，不能用未来的 not_before，否则会把 pending 变成 active。
+	if !lic.IssuedAt.IsZero() {
+		return lic.IssuedAt
+	}
+	return lic.EffectiveNotBefore()
+}
+
+// SetClock 注入自定义时钟（测试用）。
+func (s *Service) SetClock(c Clock) {
+	if c != nil {
+		s.clock = c
+	}
+}
+
+// now 返回授权时钟读数。业务代码不得直接使用 time.Now() 判定有效期。
+func (s *Service) now() ClockReading {
+	if s.clock == nil {
+		now := time.Now().UTC()
+		return ClockReading{Now: now, Source: ClockSourceWall, Watermark: now}
+	}
+	return s.clock.Now()
 }
 
 // ---------------------------------------------------------------------------
 // 内部工具
 // ---------------------------------------------------------------------------
-func utcNowNaive() time.Time {
-	return time.Now().UTC()
-}
-
 // ptr 泛型辅助函数，返回 v 的指针（Go-P3-03）。
 func ptr[T any](v T) *T {
 	return &v
@@ -97,6 +146,9 @@ func parseISODateTime(value interface{}, field string) (time.Time, error) {
 }
 
 // loadActiveLicense 查询当前生效的 License（is_active=1，取 expires_at 最新一条）。
+//
+// 如果记录了授权原文，会在本地重新验签；验签失败视为无效（fail-closed），
+// 防止攻击者直接改 DB 字段扩权。
 func (s *Service) loadActiveLicense() (*models.License, error) {
 	var licenseObj models.License
 	err := s.db.
@@ -110,7 +162,40 @@ func (s *Service) loadActiveLicense() (*models.License, error) {
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(licenseObj.EnvelopeText) != "" {
+		if err := s.verifyCached(&licenseObj); err != nil {
+			log.Error().Err(err).
+				Str("license_key", licenseObj.LicenseKey).
+				Msg("授权原文重新验签失败，已按无效处理")
+			licenseObj.IsActive = 0
+		}
+	}
 	return &licenseObj, nil
+}
+
+// verifyCached 对同一份授权原文做 5 分钟缓存，避免每个请求都起子进程。
+func (s *Service) verifyCached(lic *models.License) error {
+	key := lic.FileSHA256
+	if key == "" {
+		key = sha256HexBytes([]byte(lic.EnvelopeText))
+	}
+	s.verifyMu.Lock()
+	if e, ok := s.verifyCache[key]; ok && time.Since(e.at) < 5*time.Minute {
+		s.verifyMu.Unlock()
+		return e.err
+	}
+	s.verifyMu.Unlock()
+
+	_, err := s.verifyStoredLicense(lic)
+
+	s.verifyMu.Lock()
+	s.verifyCache[key] = verifyCacheEntry{at: time.Now(), err: err}
+	// 防止缓存无限增长（正常只有 1~2 份授权）。
+	if len(s.verifyCache) > 32 {
+		s.verifyCache = map[string]verifyCacheEntry{key: {at: time.Now(), err: err}}
+	}
+	s.verifyMu.Unlock()
+	return err
 }
 
 // countCurrentUsers 统计当前用户数。
@@ -234,6 +319,52 @@ func validateAuthorizedModules(payload map[string]interface{}) ([]string, error)
 	return result, nil
 }
 
+// validateFeatureFlags 解析 features 字段。
+func validateFeatureFlags(payload map[string]interface{}) (models.BoolMap, error) {
+	v, ok := payload["features"]
+	if !ok || v == nil {
+		return nil, nil
+	}
+	obj, ok := v.(map[string]interface{})
+	if !ok {
+		return nil, exception.New(exception.CodeLicenseInvalidFile,
+			"License 字段 features 必须为对象", 400, nil)
+	}
+	out := make(models.BoolMap, len(obj))
+	for k, raw := range obj {
+		b, ok := raw.(bool)
+		if !ok {
+			return nil, exception.New(exception.CodeLicenseInvalidFile,
+				fmt.Sprintf("License 字段 features.%s 必须为布尔值", k), 400, nil)
+		}
+		out[k] = b
+	}
+	return out, nil
+}
+
+// validateLimits 解析 limits 字段。
+func validateLimits(payload map[string]interface{}) (models.IntMap, error) {
+	v, ok := payload["limits"]
+	if !ok || v == nil {
+		return nil, nil
+	}
+	obj, ok := v.(map[string]interface{})
+	if !ok {
+		return nil, exception.New(exception.CodeLicenseInvalidFile,
+			"License 字段 limits 必须为对象", 400, nil)
+	}
+	out := make(models.IntMap, len(obj))
+	for k, raw := range obj {
+		q, ok := asInt(raw)
+		if !ok || q < 0 {
+			return nil, exception.New(exception.CodeLicenseInvalidFile,
+				fmt.Sprintf("License 字段 limits.%s 必须为非负整数", k), 400, nil)
+		}
+		out[k] = q
+	}
+	return out, nil
+}
+
 // validateMachineCodeField 校验 machine_code 字段类型。
 //
 // 返回空串表示未绑定机器码。
@@ -269,15 +400,31 @@ func validateServiceQuotas(payload map[string]interface{}) (models.IntMap, error
 				exception.CodeLicenseInvalidFile,
 				"License 字段 service_quotas 存在空服务名", 400, nil)
 		}
-		f, ok := raw.(float64)
-		if !ok || f != float64(int(f)) || f < 0 {
+		q, ok := asInt(raw)
+		if !ok || q < 0 {
 			return nil, exception.New(
 				exception.CodeLicenseInvalidFile,
 				fmt.Sprintf("License 字段 service_quotas.%s 必须为非负整数", name), 400, nil)
 		}
-		out[name] = int(f)
+		out[name] = q
 	}
 	return out, nil
+}
+
+// asInt 兼容 JSON(float64) 与 CBOR(int64) 的整数值。
+func asInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case int:
+		return x, true
+	case int64:
+		return int(x), true
+	case float64:
+		i := int(x)
+		if float64(i) == x {
+			return i, true
+		}
+	}
+	return 0, false
 }
 
 // positiveIntField 读取可选的非负整数字段，缺失返回 0。
@@ -286,13 +433,12 @@ func positiveIntField(payload map[string]interface{}, field string) (int, error)
 	if !ok || v == nil {
 		return 0, nil
 	}
-	f, ok := v.(float64)
-	if !ok || f != float64(int(f)) || f < 0 {
-		return 0, exception.New(
-			exception.CodeLicenseInvalidFile,
-			fmt.Sprintf("License 字段 %s 必须为非负整数", field), 400, nil)
+	if q, ok := asInt(v); ok && q >= 0 {
+		return q, nil
 	}
-	return int(f), nil
+	return 0, exception.New(
+		exception.CodeLicenseInvalidFile,
+		fmt.Sprintf("License 字段 %s 必须为非负整数", field), 400, nil)
 }
 
 // optionalDateTime 解析可选的时间字段，缺失返回 nil。
@@ -342,42 +488,52 @@ func (s *Service) GetLicenseStatus() (*LicenseStatusOut, error) {
 	if licenseObj == nil {
 		return nil, exception.New(exception.CodeLicenseNotFound, "License不存在", 404, nil)
 	}
-	currentMachineCode := GetMachineCode()
 	currentUsers, err := s.countCurrentUsers()
 	if err != nil {
 		return nil, exception.New(exception.CodeInternalError, "统计用户数失败", 500, nil)
 	}
-	now := utcNowNaive()
-	delta := licenseObj.ExpiresAt.Sub(now)
-	daysRemaining := int(delta.Hours() / 24)
+	ev := s.evaluateLicense(licenseObj)
+	daysRemaining := int(licenseObj.ExpiresAt.Sub(ev.Now).Hours() / 24)
 	if daysRemaining < 0 {
 		daysRemaining = 0
 	}
-	isExpired := !licenseObj.ExpiresAt.After(now)
-	isExpiringSoon := !isExpired && daysRemaining <= ExpiringSoonDays
-	isActive := licenseObj.IsActive == 1
-	machineMatch := true
-	if licenseObj.MachineCode != nil && *licenseObj.MachineCode != "" {
-		machineMatch = *licenseObj.MachineCode == currentMachineCode
-	}
-	isValid := isActive && !isExpired && machineMatch
-	// 机器码仅写入服务端日志，便于排障（与 Python 版一致）
-	log.Debug().
-		Str("license_key", licenseObj.LicenseKey).
-		Interface("bound_machine", licenseObj.MachineCode).
-		Str("current_machine", currentMachineCode).
-		Msg("License 状态查询")
-	return &LicenseStatusOut{
+	isExpired := ev.State == StateExpired
+	isExpiringSoon := ev.State == StateExpiringSoon
+	isActive := ev.State == StateActive || ev.State == StateExpiringSoon || ev.State == StateGrace
+	isValid := isActive && ev.MachineMatched
+
+	status := &LicenseStatusOut{
 		IsValid:           isValid,
+		State:             string(ev.State),
 		LicenseType:       ptr(licenseObj.LicenseType),
 		ExpiresAt:         ptr(formatDateTime(licenseObj.ExpiresAt)),
 		DaysRemaining:     ptr(daysRemaining),
 		MaxUsers:          licenseObj.MaxUsers,
 		CurrentUsers:      int(currentUsers),
+		ServiceQuotas:     map[string]int(licenseObj.ServiceQuotas),
+		Features:          map[string]bool(licenseObj.Features),
+		Limits:            map[string]int(licenseObj.Limits),
 		AuthorizedModules: normalizeAuthorizedModules(licenseObj.AuthorizedModules),
 		IsExpired:         isExpired,
 		IsExpiringSoon:    isExpiringSoon,
-	}, nil
+		IsInGrace:         ev.State == StateGrace,
+		MachineMatched:    ev.MachineMatched,
+		ClockSource:       ev.Reading.Source,
+	}
+	if !ev.Reading.Watermark.IsZero() {
+		status.ClockWatermark = formatDateTime(ev.Reading.Watermark)
+	}
+	if ev.Reading.Anomaly != nil {
+		status.ClockAnomaly = ev.Reading.Anomaly.Type
+	}
+
+	// 机器码仅写入服务端日志，便于排障（与 Python 版一致）
+	log.Debug().
+		Str("license_key", licenseObj.LicenseKey).
+		Str("state", string(ev.State)).
+		Str("clock_source", ev.Reading.Source).
+		Msg("License 状态查询")
+	return status, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -395,10 +551,11 @@ func (s *Service) GetLicenseStatus() (*LicenseStatusOut, error) {
 //
 // 并发保证：部分唯一索引 uq_license_license_active 保证同一时刻最多一条 active。
 func (s *Service) persistLicense(
-	payload map[string]interface{},
+	verified *verifiedLicense,
 	operatorID uint,
 	operatorName string,
 ) (*models.License, error) {
+	payload := verified.Payload
 	// 1. license_type 白名单
 	licenseType, _ := payload["license_type"].(string)
 	if !containsString(LicenseTypes, licenseType) {
@@ -444,12 +601,19 @@ func (s *Service) persistLicense(
 			400, nil,
 		)
 	}
-	now := utcNowNaive()
+	now := s.now().Now
 	if !expiresAt.After(now) {
 		return nil, exception.New(exception.CodeLicenseExpired, "License 已过期", 400, nil)
 	}
-	// 5. machine_code 校验
-	currentMachineCode := GetMachineCode()
+	// 5. machine_code 校验（按 machine_fp_version 选择算法）
+	fpVersion, err := positiveIntField(payload, "machine_fp_version")
+	if err != nil {
+		return nil, err
+	}
+	if fpVersion <= 0 {
+		fpVersion = 1
+	}
+	currentMachineCode := GetMachineCodeForVersion(fpVersion)
 	boundMachine := validateMachineCodeField(payload)
 	if boundMachine != "" && boundMachine != currentMachineCode {
 		return nil, exception.New(
@@ -465,6 +629,14 @@ func (s *Service) persistLicense(
 	}
 	// 7. authorized_modules 校验
 	authorizedModules, err := validateAuthorizedModules(payload)
+	if err != nil {
+		return nil, err
+	}
+	features, err := validateFeatureFlags(payload)
+	if err != nil {
+		return nil, err
+	}
+	limits, err := validateLimits(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -492,6 +664,41 @@ func (s *Service) persistLicense(
 			fmt.Sprintf("License 声明的服务种类上限(%d)少于已列举配额的服务数(%d)",
 				maxServices, len(serviceQuotas)), 400, nil)
 	}
+	// 7.2 防降级：同一 license_id 的 sequence 必须递增。
+	sequence, err := positiveIntField(payload, "sequence")
+	if err != nil {
+		return nil, err
+	}
+	if verified.LicenseID != "" && sequence > 0 {
+		var maxSeq int64
+		if err := s.db.Model(&models.License{}).
+			Where("license_id = ?", verified.LicenseID).
+			Select("COALESCE(MAX(sequence),0)").Scan(&maxSeq).Error; err != nil {
+			return nil, exception.New(exception.CodeInternalError, "查询授权序号失败", 500, nil)
+		}
+		if st := s.loadSequenceState(); st.LicenseID == verified.LicenseID && st.Sequence > maxSeq {
+			maxSeq = st.Sequence
+		}
+		if maxSeq > 0 && int64(sequence) < maxSeq {
+			return nil, exception.New(
+				exception.CodeLicenseVersionUnsupported,
+				fmt.Sprintf("授权文件序号低于本地记录（%d < %d），拒绝降级", sequence, maxSeq),
+				400, nil)
+		}
+	}
+	// 不同 license_id：拒绝明显更旧且到期不更晚的文件。
+	var activeForDowngrade models.License
+	if err := s.db.Where("is_active = ?", 1).First(&activeForDowngrade).Error; err == nil {
+		if activeForDowngrade.LicenseID != "" &&
+			verified.LicenseID != "" &&
+			activeForDowngrade.LicenseID != verified.LicenseID &&
+			issuedAt.Before(activeForDowngrade.IssuedAt) &&
+			!expiresAt.After(activeForDowngrade.ExpiresAt) {
+			return nil, exception.New(
+				exception.CodeLicenseVersionUnsupported,
+				"授权文件早于当前授权，拒绝降级", 400, nil)
+		}
+	}
 	// 8. 查询 existing
 	var existing models.License
 	err = s.db.Where("license_key = ?", licenseKey).First(&existing).Error
@@ -499,9 +706,25 @@ func (s *Service) persistLicense(
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, exception.New(exception.CodeInternalError, "查询 License 失败", 500, nil)
 	}
-	// 9. existing 且 is_active==1 → 50004
+	// 9. existing 且 is_active==1：只拒绝“没有更新”的重复导入。
+	//
+	// 续期/换绑后的新文件 license_key 不变，必须允许替换；
+	// sequence 递增或到期时间更晚（且签发时间不更早）视为更新。
 	if existingExists && existing.IsActive == 1 {
-		return nil, exception.New(exception.CodeLicenseAlreadyActive, "License 已激活", 409, nil)
+		sameID := verified.LicenseID != "" && existing.LicenseID == verified.LicenseID
+		if sameID && sequence > 0 {
+			// 同一 license_id：必须靠 sequence 递增证明是续期/换绑后的新文件。
+			if int64(sequence) <= existing.Sequence {
+				return nil, exception.New(exception.CodeLicenseAlreadyActive, "License 已激活", 409, nil)
+			}
+		} else {
+			// 旧格式无 sequence：只接受到期更晚且签发不更早的文件。
+			newerExpiry := expiresAt.After(existing.ExpiresAt) &&
+				!issuedAt.Before(existing.IssuedAt)
+			if !newerExpiry {
+				return nil, exception.New(exception.CodeLicenseAlreadyActive, "License 已激活", 409, nil)
+			}
+		}
 	}
 	// 10-11. 事务：先 UPDATE 其他 active，再插入/更新当前
 	var result *models.License
@@ -521,9 +744,12 @@ func (s *Service) persistLicense(
 			existing.MaxUsers = maxUsers
 			existing.AuthorizedModules = models.StringArray(authorizedModules)
 			existing.ServiceQuotas = serviceQuotas
+			existing.Features = features
+			existing.Limits = limits
 			existing.NotBefore = notBefore
 			existing.GraceDays = graceDays
 			existing.MaxServices = maxServices
+			existing.MachineFPVersion = fpVersion
 			if boundMachine != "" {
 				machineCopy := boundMachine
 				existing.MachineCode = &machineCopy
@@ -535,11 +761,44 @@ func (s *Service) persistLicense(
 			existing.IsActive = 1
 			existing.ActivatedAt = &now
 			existing.UpdatedAt = now
+			existing.PayloadJSON = string(verified.PayloadJSON)
+			existing.Signature = verified.Signature
+			existing.Kid = verified.Kid
+			existing.FormatVersion = verified.Format
+			existing.FileSHA256 = verified.FileSHA256
+			existing.EnvelopeText = string(verified.RawDocument)
+			if verified.LicenseID != "" {
+				existing.LicenseID = verified.LicenseID
+			} else if v, _ := payload["license_id"].(string); strings.TrimSpace(v) != "" {
+				existing.LicenseID = v
+			} else if existing.LicenseID == "" {
+				existing.LicenseID = licenseIDFor(licenseKey, now)
+			}
+			if verified.Nonce != "" {
+				existing.Nonce = verified.Nonce
+			} else if existing.Nonce == "" {
+				existing.Nonce = newNonce()
+			}
+			if verified.Sequence > 0 {
+				existing.Sequence = verified.Sequence
+			}
 			if err := tx.Save(&existing).Error; err != nil {
 				return err
 			}
 			result = &existing
 			return nil
+		}
+		licenseID := verified.LicenseID
+		if licenseID == "" {
+			if v, _ := payload["license_id"].(string); strings.TrimSpace(v) != "" {
+				licenseID = v
+			} else {
+				licenseID = licenseIDFor(licenseKey, now)
+			}
+		}
+		nonce := verified.Nonce
+		if nonce == "" {
+			nonce = newNonce()
 		}
 		newLicense := models.License{
 			LicenseKey:        licenseKey,
@@ -547,15 +806,27 @@ func (s *Service) persistLicense(
 			MaxUsers:          maxUsers,
 			AuthorizedModules: models.StringArray(authorizedModules),
 			ServiceQuotas:     serviceQuotas,
+			Features:          features,
+			Limits:            limits,
 			NotBefore:         notBefore,
 			GraceDays:         graceDays,
 			MaxServices:       maxServices,
+			MachineFPVersion:  fpVersion,
 			IssuedAt:          issuedAt,
 			ExpiresAt:         expiresAt,
 			IsActive:          1,
 			ActivatedAt:       &now,
 			CreatedAt:         now,
 			UpdatedAt:         now,
+			LicenseID:         licenseID,
+			Nonce:             nonce,
+			Sequence:          verified.Sequence,
+			PayloadJSON:       string(verified.PayloadJSON),
+			Signature:         verified.Signature,
+			Kid:               verified.Kid,
+			FormatVersion:     verified.Format,
+			FileSHA256:        verified.FileSHA256,
+			EnvelopeText:      string(verified.RawDocument),
 		}
 		if boundMachine != "" {
 			machineCopy := boundMachine
@@ -581,6 +852,12 @@ func (s *Service) persistLicense(
 			500, nil,
 		)
 	}
+	if result != nil {
+		if err := s.SyncQuotaUsage(result); err != nil {
+			log.Warn().Err(err).Msg("同步配额计数器失败")
+		}
+		s.saveSequenceState(result.LicenseID, result.Sequence)
+	}
 	// 审计日志
 	if operatorID != 0 {
 		auth.LogAuthEvent(
@@ -602,162 +879,27 @@ func (s *Service) persistLicense(
 }
 
 // ---------------------------------------------------------------------------
-// 导入 / 激活
+// 导入
 // ---------------------------------------------------------------------------
-// ImportLicense 导入 License。
-//
-// 两种方式（二选一）：
-//   - fileContent：License 文件内容（.lic / .json）；
-//   - activationCode：在线激活码。
+// ImportLicense 导入 License 文件（离线唯一入口）。
 func (s *Service) ImportLicense(
 	fileContent []byte,
-	activationCode string,
 	operatorID uint,
 	operatorName string,
 ) (*models.License, error) {
-	hasFile := len(fileContent) > 0
-	hasCode := strings.TrimSpace(activationCode) != ""
-	if !hasFile && !hasCode {
+	if len(fileContent) == 0 {
 		return nil, exception.New(
 			exception.CodeLicenseInvalidFile,
-			"必须提供 license_file 或 activation_code",
+			"必须提供 license_file 或 license_text",
 			400, nil,
 		)
 	}
-	var content []byte
-	if hasFile {
-		content = fileContent
-	} else {
-		fetched, err := s.fetchLicenseByActivationCode(activationCode, GetMachineCode())
-		if err != nil {
-			return nil, err
-		}
-		content = fetched
-	}
-	// v1(HMAC) 与 v2(SM2) 都支持，具体分派见 v2_import.go。
-	return s.importContent(content, operatorID, operatorName)
-}
-
-// ActivateLicense 在线激活。
-//
-// 前置校验：
-//   - 请求 machine_code 必须与当前机器码一致，否则 → 50006；
-//   - 强制使用当前机器码请求外部服务（防篡改）。
-func (s *Service) ActivateLicense(
-	activationCode, machineCode string,
-	operatorID uint,
-	operatorName string,
-) (*models.License, error) {
-	currentMachineCode := GetMachineCode()
-	if machineCode != currentMachineCode {
-		return nil, exception.New(
-			exception.CodeLicenseMachineMismatch,
-			fmt.Sprintf("机器码不匹配（请求=%s, 当前=%s）", machineCode, currentMachineCode),
-			400, nil,
-		)
-	}
-	content, err := s.fetchLicenseByActivationCode(activationCode, currentMachineCode)
+	// v1(HMAC) 与 v2(SM2)/v3 密封都支持，具体分派见 v2_import.go。
+	lic, err := s.importContent(fileContent, operatorID, operatorName)
 	if err != nil {
 		return nil, err
 	}
-	return s.importContent(content, operatorID, operatorName)
-}
-
-// fetchLicenseByActivationCode 调用外部激活服务获取 License 文件内容。
-func (s *Service) fetchLicenseByActivationCode(
-	activationCode, machineCode string,
-) ([]byte, error) {
-	url := strings.TrimSpace(s.cfg.LicenseActivationURL)
-	if url == "" {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			"激活码无效（未配置在线激活服务）",
-			400, nil,
-		)
-	}
-	requestBody := map[string]string{
-		"activation_code": activationCode,
-		"machine_code":    machineCode,
-	}
-	bodyBytes, err := json.Marshal(requestBody)
-	if err != nil {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			fmt.Sprintf("构造激活请求失败：%v", err),
-			400, nil,
-		)
-	}
-	resp, err := s.httpClient.Post(
-		strings.TrimRight(url, "/")+"/activate",
-		"application/json",
-		bytes.NewReader(bodyBytes),
-	)
-	if err != nil {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			fmt.Sprintf("在线激活服务不可用：%v", err),
-			400, nil,
-		)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			fmt.Sprintf("在线激活失败（HTTP %d）", resp.StatusCode),
-			400, nil,
-		)
-	}
-	respBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			fmt.Sprintf("读取激活响应失败：%v", err),
-			400, nil,
-		)
-	}
-	var body map[string]interface{}
-	if err := json.Unmarshal(respBytes, &body); err != nil {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			fmt.Sprintf("在线激活响应不是合法 JSON：%v", err),
-			400, nil,
-		)
-	}
-	code, _ := body["code"].(float64)
-	if code != 0 {
-		msg, _ := body["message"].(string)
-		if msg == "" {
-			msg = "未知错误"
-		}
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			fmt.Sprintf("激活码无效：%s", msg),
-			400, nil,
-		)
-	}
-	data, ok := body["data"].(map[string]interface{})
-	if !ok {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			"在线激活响应缺少 data",
-			400, nil,
-		)
-	}
-	if _, ok := data["payload"].(map[string]interface{}); !ok {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			"在线激活响应缺少 payload 或 signature",
-			400, nil,
-		)
-	}
-	if _, ok := data["signature"].(string); !ok {
-		return nil, exception.New(
-			exception.CodeLicenseActivationCode,
-			"在线激活响应缺少 payload 或 signature",
-			400, nil,
-		)
-	}
-	return json.Marshal(data)
+	return lic, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -771,12 +913,14 @@ func (s *Service) GetModuleAuthorization() ([]*ModuleAuthorizationOut, error) {
 	}
 	authorizedModules := map[string]struct{}{}
 	var expiresAt *time.Time
+	usable := false
 	if licenseObj != nil {
-		// for range nil slice 在 Go 中安全（不会 panic），此处无需归一化
 		for _, m := range licenseObj.AuthorizedModules {
 			authorizedModules[m] = struct{}{}
 		}
 		expiresAt = &licenseObj.ExpiresAt
+		ev := s.evaluateLicense(licenseObj)
+		usable = ev.State == StateActive || ev.State == StateExpiringSoon || ev.State == StateGrace
 	}
 	var modules []models.Module
 	if err := s.db.Order("id ASC").Find(&modules).Error; err != nil {
@@ -786,9 +930,9 @@ func (s *Service) GetModuleAuthorization() ([]*ModuleAuthorizationOut, error) {
 	for _, m := range modules {
 		_, isAuth := authorizedModules[m.ID]
 		_, isCore := CoreModulesBypass[m.ID]
-		isAuthorized := isAuth || isCore
+		isAuthorized := isCore || (isAuth && usable)
 		var expiresAtStr *string
-		if expiresAt != nil {
+		if expiresAt != nil && isAuthorized {
 			s := formatDateTime(*expiresAt)
 			expiresAtStr = &s
 		}
@@ -813,16 +957,9 @@ func (s *Service) CheckModuleAuthorized(moduleID string) error {
 	if err != nil {
 		return exception.New(exception.CodeInternalError, "查询 License 失败", 500, nil)
 	}
-	if licenseObj == nil {
-		return exception.New(exception.CodeLicenseNotFound, "License不存在", 404, nil)
-	}
-	now := utcNowNaive()
-	if !licenseObj.ExpiresAt.After(now) {
-		return exception.New(exception.CodeLicenseExpired, "License 已过期", 400, nil)
-	}
-	if licenseObj.MachineCode != nil && *licenseObj.MachineCode != "" &&
-		*licenseObj.MachineCode != GetMachineCode() {
-		return exception.New(exception.CodeLicenseMachineMismatch, "机器码不匹配", 400, nil)
+	ev := s.evaluateLicense(licenseObj)
+	if err := ev.availabilityError(); err != nil {
+		return err
 	}
 	for _, m := range licenseObj.AuthorizedModules {
 		if m == moduleID {
@@ -847,12 +984,9 @@ func (s *Service) CheckUserQuota() error {
 	if err != nil {
 		return exception.New(exception.CodeInternalError, "查询 License 失败", 500, nil)
 	}
-	if licenseObj == nil {
-		return exception.New(exception.CodeLicenseNotFound, "License不存在", 404, nil)
-	}
-	now := utcNowNaive()
-	if !licenseObj.ExpiresAt.After(now) {
-		return exception.New(exception.CodeLicenseExpired, "License 已过期", 400, nil)
+	ev := s.evaluateLicense(licenseObj)
+	if err := ev.availabilityError(); err != nil {
+		return err
 	}
 	if licenseObj.MaxUsers == nil {
 		return nil
@@ -879,6 +1013,13 @@ func (s *Service) CheckUserQuota() error {
 // 不阻断启动（允许运维通过 API 导入/更新 License）。
 // 返回状态字典，供调用方记录日志或决定是否阻断。
 func (s *Service) VerifyLicenseOnStartup() map[string]interface{} {
+	if clock := s.GetClockState(); clock.Anomaly != nil {
+		log.Warn().
+			Str("anomaly", clock.Anomaly.Type).
+			Time("system_time", clock.Anomaly.SystemTime).
+			Time("watermark", clock.Anomaly.Watermark).
+			Msg("启动校验：检测到系统时间异常")
+	}
 	status, err := s.GetLicenseStatus()
 	if err != nil {
 		var pe *exception.PlatformError
@@ -891,6 +1032,11 @@ func (s *Service) VerifyLicenseOnStartup() map[string]interface{} {
 		log.Error().Err(err).Msg("启动校验失败")
 		return map[string]interface{}{
 			"ok": false, "code": 90000, "message": err.Error(),
+		}
+	}
+	if lic, lerr := s.loadActiveLicense(); lerr == nil && lic != nil {
+		if qerr := s.SyncQuotaUsage(lic); qerr != nil {
+			log.Warn().Err(qerr).Msg("启动校验：同步配额计数器失败")
 		}
 	}
 	if status.IsExpired {
@@ -915,4 +1061,13 @@ func (s *Service) VerifyLicenseOnStartup() map[string]interface{} {
 // SerializeLicenseForImport 对外暴露序列化辅助（供 handler 使用）。
 func SerializeLicenseForImport(licenseObj *models.License) *LicenseImportResp {
 	return serializeLicenseForImport(licenseObj)
+}
+
+// GetClockState 返回授权时钟诊断信息（脱敏，不含密钥/路径）。
+func (s *Service) GetClockState() ClockStateView {
+	if s.clock == nil {
+		now := time.Now().UTC()
+		return ClockStateView{EffectiveNow: now, Source: ClockSourceWall, Watermark: now, SystemTime: now}
+	}
+	return s.clock.State()
 }

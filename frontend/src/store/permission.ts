@@ -27,6 +27,10 @@ export const usePermissionStore = defineStore('permission', () => {
     }
   }
 
+  function setRouteTree(nodes: RouteNode[]) {
+    routeTree.value = nodes
+  }
+
   function registerRoutes(router: Router) {
     removeRouteFns.forEach((fn) => fn())
     removeRouteFns = []
@@ -46,5 +50,5 @@ export const usePermissionStore = defineStore('permission', () => {
     loaded.value = false
   }
 
-  return { routeTree, loaded, loading, fetchRouters, registerRoutes, reset }
+  return { routeTree, loaded, loading, fetchRouters, setRouteTree, registerRoutes, reset }
 })

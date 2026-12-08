@@ -64,7 +64,12 @@ rm -rf "$CERT_DIR"
 mkdir -p "$CA_DIR" "$SRV_DIR" "$TMP"
 
 SUBJ="/CN=$CN/O=nshttps-gm/C=CN"
-SAN="DNS:localhost,DNS:$CN,IP:127.0.0.1"
+# CN 可能是域名或 IP；IP 必须放进 IP SAN，现代浏览器不再只看 CN。
+if printf '%s' "$CN" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
+  SAN="DNS:localhost,IP:127.0.0.1,IP:$CN"
+else
+  SAN="DNS:localhost,DNS:$CN,IP:127.0.0.1"
+fi
 
 # ============================================================
 # A. 国密 NTLS 通道：SM2 CA + SM2 双证书

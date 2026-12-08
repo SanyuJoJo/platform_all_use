@@ -3,6 +3,8 @@
     <t-space wrap align="center">
       <t-button theme="primary" @click="openIssue">签发 License</t-button>
       <t-button @click="load">刷新</t-button>
+      <t-button variant="outline" @click="generateCRL">生成 CRL</t-button>
+      <t-button variant="outline" @click="viewCRL">查看 CRL</t-button>
       <t-input
         v-model="keyword"
         placeholder="搜索客户 / license_key"
@@ -23,6 +25,25 @@
       :max-height="560"
       @page-change="onPageChange"
     />
+
+    <t-dialog
+      v-model:visible="crlVisible"
+      header="License CRL"
+      width="720px"
+      :footer="false"
+    >
+      <t-space direction="vertical" style="width: 100%">
+        <t-space>
+          <span>版本：{{ crlVersion || '-' }}</span>
+          <t-button size="small" variant="outline" @click="downloadCRLText">下载 CRL</t-button>
+        </t-space>
+        <t-textarea
+          :value="crlContent"
+          readonly
+          :autosize="{ minRows: 14, maxRows: 24 }"
+        />
+      </t-space>
+    </t-dialog>
 
     <!-- 签发 -->
     <t-dialog
@@ -48,7 +69,7 @@
               <input
                 ref="requestInput"
                 type="file"
-                accept=".json,.req,.txt"
+                accept=".plrq,.json,.req,.txt"
                 style="display: none"
                 @change="onRequestFile"
               />
@@ -126,7 +147,7 @@
         <t-alert theme="success" :message="`License Key：${resultKey}`" />
         <t-textarea :value="resultContent" readonly :autosize="{ minRows: 10, maxRows: 16 }" />
         <t-space>
-          <t-button theme="primary" @click="downloadResult">下载 .lic</t-button>
+          <t-button theme="primary" @click="downloadResult">下载授权文件</t-button>
           <t-button @click="importResult">导入到本机</t-button>
         </t-space>
         <span class="muted">
@@ -167,6 +188,13 @@
           <t-input v-model="rebindMachine" placeholder="新的机器码" style="width: 360px" />
           <t-button variant="outline" @click="pickMachineCodeTo('rebind')">取本机</t-button>
         </t-space>
+        <t-textarea
+          v-model="rebindRequestText"
+          :autosize="{ minRows: 3, maxRows: 6 }"
+          placeholder="粘贴新机器的 PLRQ1 申请文本（可选，用于更新安装公钥）"
+          style="width: 100%"
+        />
+        <t-button size="small" variant="outline" @click="parseRebindRequest">解析新机器申请</t-button>
       </t-space>
     </t-dialog>
 
@@ -266,12 +294,19 @@ const rebindVisible = ref(false);
 const quotasVisible = ref(false);
 const revokeVisible = ref(false);
 const deleteVisible = ref(false);
+const crlVisible = ref(false);
+const crlContent = ref('');
+const crlVersion = ref(0);
 
 const resultKey = ref('');
 const resultContent = ref('');
 const activeRow = ref<IssuedLicense | null>(null);
 const revokeReason = ref('');
 const rebindMachine = ref('');
+const rebindRequestText = ref('');
+const rebindInstallPub = ref('');
+const rebindInstallID = ref('');
+const rebindFPVersion = ref(0);
 /** 申请文件选择框（隐藏，由按钮触发）。 */
 const requestInput = ref<HTMLInputElement | null>(null);
 /** 粘贴的申请文件文本。 */
@@ -299,6 +334,9 @@ const form = reactive({
   customer: '',
   license_type: 'standard',
   machine_code: '',
+  install_pub: '',
+  install_id: '',
+  machine_fp_version: 0,
   not_before: null as number | null,
   expires_at: null as number | null,
   grace_days: 0,
@@ -443,6 +481,9 @@ async function applyRequestText(text: string): Promise<boolean> {
       return false;
     }
     form.machine_code = mc;
+    if (data?.install_pub) form.install_pub = String(data.install_pub);
+    if (data?.install_id) form.install_id = String(data.install_id);
+    if (typeof data?.fp_version === 'number') form.machine_fp_version = data.fp_version;
     if (!form.customer && data?.hostname) form.customer = String(data.hostname);
     if (data?.integrity_ok === false) {
       MessagePlugin.warning('申请串完整性校验未通过，可能被篡改，请谨慎核对');
@@ -500,6 +541,25 @@ async function pickMachineCodeTo(target: 'rebind') {
   }
 }
 
+async function parseRebindRequest() {
+  const text = rebindRequestText.value.trim();
+  if (!text) {
+    MessagePlugin.warning('请先粘贴新机器的申请文本');
+    return;
+  }
+  try {
+    const res = await licenseApi.parseRequest(text);
+    const data = res.data;
+    rebindMachine.value = String(data?.machine_code || '');
+    rebindInstallPub.value = String(data?.install_pub || '');
+    rebindInstallID.value = String(data?.install_id || '');
+    rebindFPVersion.value = typeof data?.fp_version === 'number' ? data.fp_version : 0;
+    MessagePlugin.success('已解析新机器申请');
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || '解析申请失败');
+  }
+}
+
 function buildQuotas(q: { ssl_proxy: number; tcps_proxy: number; live: number }) {
   const out: Record<string, number> = {};
   if (q.ssl_proxy > 0) out.ssl_proxy = q.ssl_proxy;
@@ -519,6 +579,9 @@ async function submitIssue() {
       customer: form.customer || undefined,
       license_type: form.license_type,
       machine_code: form.machine_code || undefined,
+      install_pub: form.install_pub || undefined,
+      install_id: form.install_id || undefined,
+      machine_fp_version: form.machine_fp_version || undefined,
       expires_at: new Date(form.expires_at).toISOString(),
       not_before: form.not_before ? new Date(form.not_before).toISOString() : null,
       grace_days: form.grace_days,
@@ -553,13 +616,44 @@ function downloadText(name: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
+function resultExt(): string {
+  return resultContent.value.trim().startsWith('PLIC1.') ? '.plic' : '.lic';
+}
+
 function downloadResult() {
-  downloadText(`${resultKey.value}.lic`, resultContent.value);
+  downloadText(`${resultKey.value}${resultExt()}`, resultContent.value);
+}
+
+async function generateCRL() {
+  try {
+    const res = await licenseCenterApi.generateCRL();
+    crlVersion.value = res.data?.document?.version || 0;
+    crlContent.value = JSON.stringify(res.data, null, 2);
+    crlVisible.value = true;
+    MessagePlugin.success('CRL 已生成');
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || '生成 CRL 失败');
+  }
+}
+
+async function viewCRL() {
+  try {
+    const res = await licenseCenterApi.currentCRL();
+    crlVersion.value = res.data?.document?.version || 0;
+    crlContent.value = JSON.stringify(res.data, null, 2);
+    crlVisible.value = true;
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || 'CRL 不存在');
+  }
+}
+
+function downloadCRLText() {
+  downloadText(`license-crl-v${crlVersion.value}.json`, crlContent.value);
 }
 
 async function importResult() {
   try {
-    const file = new File([resultContent.value], `${resultKey.value}.lic`, {
+    const file = new File([resultContent.value], `${resultKey.value}${resultExt()}`, {
       type: 'application/json',
     });
     await licenseApi.importLicenseFile(file);
@@ -602,6 +696,10 @@ async function submitRenew() {
 function openRebind(row: IssuedLicense) {
   activeRow.value = row;
   rebindMachine.value = row.machine_code || '';
+  rebindRequestText.value = '';
+  rebindInstallPub.value = '';
+  rebindInstallID.value = '';
+  rebindFPVersion.value = row.machine_fp_version ?? 0;
   rebindVisible.value = true;
 }
 
@@ -615,6 +713,9 @@ async function submitRebind() {
     const res = await licenseCenterApi.rebind(
       activeRow.value.license_key,
       rebindMachine.value.trim(),
+      rebindInstallPub.value || undefined,
+      rebindInstallID.value || undefined,
+      rebindFPVersion.value || undefined,
     );
     resultKey.value = res.data.license_key;
     resultContent.value = res.data.content;
@@ -708,7 +809,9 @@ async function downloadLicense(row: IssuedLicense) {
       expires_at: row.expires_at,
       grace_days: row.grace_days,
     });
-    downloadText(`${row.license_key}.lic`, res.data.content);
+    const content = String(res.data.content || '');
+    const ext = content.trim().startsWith('PLIC1.') ? '.plic' : '.lic';
+    downloadText(`${row.license_key}${ext}`, content);
   } catch (err: any) {
     MessagePlugin.error(err?.message || '生成文件失败');
   }

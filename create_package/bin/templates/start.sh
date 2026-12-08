@@ -10,7 +10,30 @@ PID_FILE="$INSTALL_DIR/run/backend.pid"
 LOCK_DIR="$INSTALL_DIR/run/.start.lock"
 LOG_DIR="$INSTALL_DIR/logs"
 LOG_FILE="$LOG_DIR/backend.log"
+NSG_DIR="$INSTALL_DIR/nshttps_gm"
 mkdir -p "$LOG_DIR" "$INSTALL_DIR/run"
+
+# 统一入口代理（nshttps_gm，8443）。安装包存在时必须随平台一起启动，
+# 否则后端虽然健康，但浏览器访问 https://host:8443/ 会连接拒绝。
+start_nshttps() {
+  if [ ! -x "$NSG_DIR/start.sh" ] || [ ! -f "$NSG_DIR/conf/nshttps.conf" ]; then
+    return 0
+  fi
+  if [ -f "$NSG_DIR/pid/nginx.pid" ]; then
+    local npid
+    npid="$(cat "$NSG_DIR/pid/nginx.pid" 2>/dev/null || true)"
+    if [ -n "$npid" ] && kill -0 "$npid" 2>/dev/null; then
+      echo "统一入口代理已在运行，PID=$npid"
+      return 0
+    fi
+  fi
+  echo "启动统一入口代理（HTTPS 8443）..."
+  if (cd "$NSG_DIR" && bash start.sh); then
+    echo "统一入口代理已启动"
+  else
+    echo "⚠️  统一入口代理启动失败，请查看 $NSG_DIR/logs/error.log"
+  fi
+}
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "另一个 start.sh 正在运行（锁目录：$LOCK_DIR）"
   exit 1
@@ -20,6 +43,7 @@ trap cleanup_lock EXIT
 if [ -f "$PID_FILE" ]; then
   OLD_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+    start_nshttps
     echo "服务已在运行，PID=$OLD_PID"
     exit 0
   fi
@@ -87,6 +111,7 @@ echo "$NEW_PID" > "$PID_FILE"
 echo "服务已启动，PID=$NEW_PID，日志=$LOG_FILE"
 for i in $(seq 1 30); do
   if "$INSTALL_DIR/bin/healthcheck.sh" >/dev/null 2>&1; then
+    start_nshttps
     echo "服务健康检查通过：http://127.0.0.1:${SERVER_PORT}/health"
     exit 0
   fi

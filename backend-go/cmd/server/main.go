@@ -39,6 +39,7 @@ import (
 	"backend-go/internal/modules/system_log"
 	"backend-go/internal/modules/tcps_proxy"
 	"backend-go/internal/modules/upgrade"
+	"backend-go/internal/pentest"
 )
 
 func main() {
@@ -114,6 +115,9 @@ func main() {
 		if err := tcps_proxy.Migrate(db); err != nil {
 			log.Fatal().Err(err).Msg("TCPS 代理表迁移失败")
 		}
+		if err := models.EnsurePentestTables(db); err != nil {
+			log.Fatal().Err(err).Msg("渗透测试表迁移失败")
+		}
 		if err := models.EnsureMenuSchema(db); err != nil {
 			log.Fatal().Err(err).Msg("菜单表迁移失败")
 		}
@@ -148,6 +152,9 @@ func main() {
 	}
 	if err := tcps_proxy.Migrate(db); err != nil {
 		log.Fatal().Err(err).Msg("TCPS 代理表迁移失败")
+	}
+	if err := models.EnsurePentestTables(db); err != nil {
+		log.Fatal().Err(err).Msg("渗透测试表迁移失败")
 	}
 	// 音视频：媒体库表迁移
 	if err := media.Migrate(db); err != nil {
@@ -211,6 +218,9 @@ func main() {
 	if err := auth.EnsureAuthSeedData(db); err != nil {
 		log.Error().Err(err).Msg("认证种子数据失败")
 	}
+	if err := pentest.EnsureSeedData(db); err != nil {
+		log.Error().Err(err).Msg("渗透测试内置 profile 种子失败")
+	}
 	if err := media.EnsureSeedData(db); err != nil {
 		log.Error().Err(err).Msg("媒体模块种子失败")
 	}
@@ -247,14 +257,16 @@ func main() {
 	// ========================================================================
 	auditLogSvc := audit_log.NewService(db, cfg)
 	licenseSvc := license.NewService(db, cfg)
+	pentestSvc := pentest.NewService(db, cfg, auditLogSvc)
 
 	// ★ A-05：License 强制点接入。
 	//
 	// 各业务包通过小接口 + Setter 引入校验器，避免 auth ↔ license 循环依赖。
-	// 策略默认为"未导入 License 时放行"：升级到本版本时存量环境
-	// 通常尚未导入，若默认阻断等于升级即停服。
-	// 需严格管控时改为 license.GuardOptions{AllowWhenMissing: false}。
-	licenseGuard := license.NewGuard(licenseSvc, license.DefaultGuardOptions())
+	// 默认 fail-closed：未导入 License 时阻断，删除 License 不能变成永久免费。
+	// 开发/评估环境可显式设置 LICENSE_ALLOW_MISSING=true 放行。
+	licenseGuard := license.NewGuard(licenseSvc, license.GuardOptions{
+		AllowWhenMissing: cfg.LicenseAllowMissing,
+	})
 	auth.SetLicenseQuotaChecker(licenseGuard)
 	module_manager.SetLicenseModuleChecker(licenseGuard)
 	ssl_proxy.SetLicenseServiceChecker(licenseGuard)
@@ -317,17 +329,33 @@ func main() {
 	systemLogHandler := system_log.NewHandler(system_log.NewService(db))
 	systemLogHandler.RegisterRoutes(protected)
 
+	// ---- 渗透测试平台（MVP-0：项目/范围/资产/run/S0-S2） ----
+	pentestHandler := pentest.NewHandler(pentestSvc)
+	pentestHandler.RegisterRoutes(protected)
+	pentestHandler.RegisterMCP(api)
+	pentestHandler.RegisterRelayAgentRoutes(api)
+
 	licenseHandler := license.NewHandler(licenseSvc)
+	// 只有厂商环境才注册 parse-request；客户构建没有签发私钥，接口直接 404。
+	vendorMode := false
+	if _, err := os.Stat(cfg.LicenseSignKey); err == nil {
+		vendorMode = true
+	} else {
+		log.Info().Str("path", cfg.LicenseSignKey).
+			Msg("未检测到厂商签发私钥：以客户模式运行，不暴露 License 签发接口")
+	}
+	licenseHandler.EnableVendorTools(vendorMode)
 	licenseHandler.RegisterRoutes(protected)
 
 	// ========================================================================
-	// 6.1 License 签发中心（内置服务端）
+	// 6.1 License 签发中心（仅厂商环境）
 	//
-	// 签发库独立于产品库；私钥只在 core/conf 下，接口只在本机管理端暴露。
-	// 私钥缺失时不阻断启动：页面调用时会返回明确的"未配置签发私钥"，
-	// 比让整个产品起不来更合理。
+	// 签发库独立于产品库；私钥只在 core/conf 下。客户构建没有私钥，
+	// 直接跳过签发中心，避免客户侧出现任何签发/CRL/审计入口。
 	// ========================================================================
-	if lcDB, err := license_server.OpenDB(cfg.LicenseCenterDB); err != nil {
+	if !vendorMode {
+		log.Info().Msg("License 签发中心未启用：客户模式")
+	} else if lcDB, err := license_server.OpenDB(cfg.LicenseCenterDB); err != nil {
 		log.Warn().Err(err).Str("db", cfg.LicenseCenterDB).
 			Msg("License 签发中心未启用：打开签发库失败")
 	} else {
@@ -336,6 +364,7 @@ func main() {
 		} else {
 			signer := license_server.NewCoreSigner(cfg.LicenseSignBin, cfg.LicenseSignKey)
 			lcSvc := license_server.NewService(lcDB, signer)
+			lcSvc.EnableSealing(cfg.LicenseSignBin, cfg.LicenseSignKey, cfg.LicenseSignKid, cfg.LicenseEncKid)
 			lcHandler := license_server.NewHandler(lcSvc, "")
 			lcGroup := protected.Group("/license-center",
 				middleware.RequirePermission("license:center:manage"))
@@ -432,6 +461,9 @@ func main() {
 	// ========================================================================
 	// 12. HTTP 服务
 	// ========================================================================
+	// 渗透测试执行队列：启动前先恢复孤儿 run，再开始调度。
+	pentestSvc.Start(context.Background())
+
 	srv := &http.Server{
 		Addr:         fmt.Sprintf("%s:%d", cfg.ServerHost, cfg.ServerPort),
 		Handler:      r,
@@ -459,6 +491,7 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Error().Err(err).Msg("HTTP 服务关闭失败")
 	}
+	pentestSvc.Stop(ctx)
 
 	// 按 ZLM_ENGINE_SHUTDOWN_ON_EXIT 决定是否 kill 托管的 ZLM
 	// （未托管或已由 systemd 管理时不动作，避免误杀）

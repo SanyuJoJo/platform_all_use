@@ -2,8 +2,10 @@ package license
 
 import (
 	"backend-go/internal/config"
+	"backend-go/internal/exception"
 	"backend-go/internal/models"
 	"encoding/json"
+	"errors"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -27,10 +29,16 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	}
 	if err := db.AutoMigrate(
 		&models.License{},
+		&models.LicenseClockState{},
+		&models.LicenseQuotaUsage{},
+		&models.LicenseState{},
 		&models.User{},
 		&models.Module{},
 	); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
+	}
+	if sqlDB, e := db.DB(); e == nil {
+		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
 	// 部分唯一索引（模拟 goose 迁移创建）
 	if err := db.Exec(
@@ -40,6 +48,12 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("create partial unique index failed: %v", err)
 	}
 	return db
+}
+
+// legacyImportConfig 允许导入 v1 旧格式的测试配置。
+func legacyImportConfig() *config.Config {
+	allow := true
+	return &config.Config{LicenseSecretKey: "test-secret", LicenseAllowV1: &allow}
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +236,7 @@ func TestAuthorizedModulesNilAsEmptyArray(t *testing.T) {
 // ---------------------------------------------------------------------------
 func TestImportLicenseSuccess(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := &config.Config{LicenseSecretKey: "test-secret"}
+	cfg := legacyImportConfig()
 	svc := NewService(db, cfg)
 	now := time.Now().UTC()
 	expires := now.Add(365 * 24 * time.Hour)
@@ -240,7 +254,7 @@ func TestImportLicenseSuccess(t *testing.T) {
 		"payload":   payload,
 		"signature": sig,
 	})
-	lic, err := svc.ImportLicense(content, "", 1, "admin")
+	lic, err := svc.ImportLicense(content, 1, "admin")
 	if err != nil {
 		t.Fatalf("ImportLicense failed: %v", err)
 	}
@@ -256,7 +270,7 @@ func TestImportLicenseSuccess(t *testing.T) {
 }
 func TestImportLicenseExpired(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := &config.Config{LicenseSecretKey: "test-secret"}
+	cfg := legacyImportConfig()
 	svc := NewService(db, cfg)
 	now := time.Now().UTC()
 	issued := now.Add(-365 * 24 * time.Hour)
@@ -272,7 +286,7 @@ func TestImportLicenseExpired(t *testing.T) {
 		"payload":   payload,
 		"signature": sig,
 	})
-	_, err := svc.ImportLicense(content, "", 1, "admin")
+	_, err := svc.ImportLicense(content, 1, "admin")
 	if err == nil {
 		t.Fatal("expected error for expired license")
 	}
@@ -282,7 +296,7 @@ func TestImportLicenseExpired(t *testing.T) {
 }
 func TestImportLicenseSignatureFailed(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := &config.Config{LicenseSecretKey: "test-secret"}
+	cfg := legacyImportConfig()
 	svc := NewService(db, cfg)
 	now := time.Now().UTC()
 	expires := now.Add(365 * 24 * time.Hour)
@@ -296,7 +310,7 @@ func TestImportLicenseSignatureFailed(t *testing.T) {
 		"payload":   payload,
 		"signature": strings.Repeat("0", 64),
 	})
-	_, err := svc.ImportLicense(content, "", 1, "admin")
+	_, err := svc.ImportLicense(content, 1, "admin")
 	if err == nil {
 		t.Fatal("expected signature failure")
 	}
@@ -306,7 +320,7 @@ func TestImportLicenseSignatureFailed(t *testing.T) {
 }
 func TestImportLicenseDuplicate(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := &config.Config{LicenseSecretKey: "test-secret"}
+	cfg := legacyImportConfig()
 	svc := NewService(db, cfg)
 	now := time.Now().UTC()
 	expires := now.Add(365 * 24 * time.Hour)
@@ -321,11 +335,11 @@ func TestImportLicenseDuplicate(t *testing.T) {
 		"payload":   payload,
 		"signature": sig,
 	})
-	_, err := svc.ImportLicense(content, "", 1, "admin")
+	_, err := svc.ImportLicense(content, 1, "admin")
 	if err != nil {
 		t.Fatalf("first import failed: %v", err)
 	}
-	_, err = svc.ImportLicense(content, "", 1, "admin")
+	_, err = svc.ImportLicense(content, 1, "admin")
 	if err == nil {
 		t.Fatal("expected duplicate error")
 	}
@@ -335,7 +349,7 @@ func TestImportLicenseDuplicate(t *testing.T) {
 }
 func TestImportLicenseMachineCodeMismatch(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := &config.Config{LicenseSecretKey: "test-secret"}
+	cfg := legacyImportConfig()
 	svc := NewService(db, cfg)
 	now := time.Now().UTC()
 	expires := now.Add(365 * 24 * time.Hour)
@@ -351,7 +365,7 @@ func TestImportLicenseMachineCodeMismatch(t *testing.T) {
 		"payload":   payload,
 		"signature": sig,
 	})
-	_, err := svc.ImportLicense(content, "", 1, "admin")
+	_, err := svc.ImportLicense(content, 1, "admin")
 	if err == nil {
 		t.Fatal("expected machine code mismatch")
 	}
@@ -360,25 +374,87 @@ func TestImportLicenseMachineCodeMismatch(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// 在线激活
-// ---------------------------------------------------------------------------
-// TestActivateLicenseNoService 验证未配置 LICENSE_ACTIVATION_URL 时返回 50005。
-//
-// v1.1（Go-P3-05）新增。
-func TestActivateLicenseNoService(t *testing.T) {
+// TestImportRenewalReplacesActive 续期文件（license_key 不变）应替换当前 active 授权。
+func TestImportRenewalReplacesActive(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := &config.Config{
-		LicenseSecretKey:     "test-secret",
-		LicenseActivationURL: "",
-	}
+	cfg := legacyImportConfig()
 	svc := NewService(db, cfg)
-	_, err := svc.ActivateLicense("ABCD-1234", GetMachineCode(), 1, "admin")
-	if err == nil {
-		t.Fatal("expected 50005 error")
+	now := time.Now().UTC()
+
+	build := func(expires time.Time) []byte {
+		t.Helper()
+		payload := map[string]interface{}{
+			"license_key":  "LIC-RENEW-001",
+			"license_type": "enterprise",
+			"issued_at":    now.Format("2006-01-02T15:04:05"),
+			"expires_at":   expires.Format("2006-01-02T15:04:05"),
+		}
+		sig, _ := ComputeSignature(payload, cfg.LicenseSecretKey)
+		content, _ := json.Marshal(map[string]interface{}{
+			"payload": payload, "signature": sig,
+		})
+		return content
 	}
-	if !strings.Contains(err.Error(), "未配置在线激活服务") {
-		t.Fatalf("unexpected error: %v", err)
+
+	firstExpiry := now.Add(365 * 24 * time.Hour)
+	if _, err := svc.ImportLicense(build(firstExpiry), 0, ""); err != nil {
+		t.Fatalf("首次导入: %v", err)
+	}
+	renewedExpiry := now.Add(730 * 24 * time.Hour)
+	if _, err := svc.ImportLicense(build(renewedExpiry), 0, ""); err != nil {
+		t.Fatalf("续期替换应允许: %v", err)
+	}
+
+	var active int64
+	db.Model(&models.License{}).Where("is_active = ?", 1).Count(&active)
+	if active != 1 {
+		t.Fatalf("active 授权数应为 1，实际 %d", active)
+	}
+	var got models.License
+	if err := db.Where("license_key = ?", "LIC-RENEW-001").First(&got).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !got.ExpiresAt.After(firstExpiry) {
+		t.Fatalf("续期后到期时间未更新: %v", got.ExpiresAt)
+	}
+}
+
+// TestImportRejectsV1ByDefault 默认关闭 v1 旧格式导入，但运行时校验仍兼容。
+func TestImportRejectsV1ByDefault(t *testing.T) {
+	db := setupTestDB(t)
+	cfg := &config.Config{LicenseSecretKey: "test-secret"}
+	svc := NewService(db, cfg)
+	now := time.Now().UTC()
+	payload := map[string]interface{}{
+		"license_key":  "LIC-V1-DISABLED",
+		"license_type": "enterprise",
+		"issued_at":    now.Format("2006-01-02T15:04:05"),
+		"expires_at":   now.Add(365 * 24 * time.Hour).Format("2006-01-02T15:04:05"),
+	}
+	sig, _ := ComputeSignature(payload, cfg.LicenseSecretKey)
+	content, _ := json.Marshal(map[string]interface{}{
+		"payload":   payload,
+		"signature": sig,
+	})
+	_, err := svc.ImportLicense(content, 0, "")
+	var pe *exception.PlatformError
+	if !errors.As(err, &pe) || pe.Code != exception.CodeLicenseVersionUnsupported {
+		t.Fatalf("expected 50018, got %v", err)
+	}
+	// 运行时（非导入）仍允许验签旧文件，避免升级后旧授权失效。
+	if _, err := svc.verifyRawDocumentFor(content, false); err != nil {
+		t.Fatalf("runtime v1 verification should stay compatible: %v", err)
+	}
+}
+
+// TestImportRejectsPlaintextV2ByDefault 默认关闭未密封 v2 明文导入。
+func TestImportRejectsPlaintextV2ByDefault(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db, &config.Config{})
+	_, err := svc.importContent([]byte("2|demo"), 0, "")
+	var pe *exception.PlatformError
+	if !errors.As(err, &pe) || pe.Code != exception.CodeLicenseVersionUnsupported {
+		t.Fatalf("expected 50018, got %v", err)
 	}
 }
 

@@ -3,6 +3,17 @@ set -euo pipefail
 INSTALL_DIR="@INSTALL_DIR@"
 PID_FILE="$INSTALL_DIR/run/backend.pid"
 SERVICE_NAME="platform-backend"
+NSG_DIR="$INSTALL_DIR/nshttps_gm"
+
+# 先停统一入口代理（8443），避免后端停止后代理仍占用端口并返回 502。
+stop_nshttps() {
+  if [ ! -x "$NSG_DIR/stop.sh" ]; then
+    return 0
+  fi
+  echo "停止统一入口代理（8443）..."
+  (cd "$NSG_DIR" && bash stop.sh) || echo "⚠️  统一入口代理停止失败，请查看 $NSG_DIR/logs/error.log"
+}
+stop_nshttps
 
 # 停止服务。
 #

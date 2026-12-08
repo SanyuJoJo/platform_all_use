@@ -689,6 +689,176 @@ var seedMenuEntries = []seedMenuEntry{
 		OrderNum: 2, MenuType: "F", ModuleID: "media",
 		Perms: "media:live:stop",
 	}},
+
+	// ========================================================================
+	// 渗透测试平台（pentest）
+	//
+	// 页面在主应用（microApp=main），component 相对 views/。
+	// 权限码已由 auth.EnsureAuthSeedData 注册到 auth_permission。
+	// ========================================================================
+	{ParentChain: "", Menu: models.Menu{
+		MenuName: "渗透测试", Name: "Pentest", MicroApp: "main",
+		OrderNum: 8, Path: "/pentest", MenuType: "M",
+		Icon: "Bug", ModuleID: "pentest",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "项目管理", Name: "PentestProjects", MicroApp: "main",
+		OrderNum: 1, Path: "/pentest/projects", Component: "pentest/projects/index",
+		MenuType: "C", Icon: "Folder", ModuleID: "pentest",
+		Perms: "pentest:project:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "扫描任务", Name: "PentestRuns", MicroApp: "main",
+		OrderNum: 2, Path: "/pentest/runs", Component: "pentest/runs/index",
+		MenuType: "C", Icon: "PlayCircle", ModuleID: "pentest",
+		Perms: "pentest:scan:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "网络通道", Name: "PentestNetwork", MicroApp: "main",
+		OrderNum: 3, Path: "/pentest/network", Component: "pentest/network/index",
+		MenuType: "C", Icon: "Internet", ModuleID: "pentest",
+		Perms: "pentest:network:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "发现与证据", Name: "PentestFindings", MicroApp: "main",
+		OrderNum: 4, Path: "/pentest/findings", Component: "pentest/findings/index",
+		MenuType: "C", Icon: "Search", ModuleID: "pentest",
+		Perms: "pentest:finding:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "报告", Name: "PentestReports", MicroApp: "main",
+		OrderNum: 5, Path: "/pentest/reports", Component: "pentest/reports/index",
+		MenuType: "C", Icon: "FileText", ModuleID: "pentest",
+		Perms: "pentest:report:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "扩展测试", Name: "PentestFuzz", MicroApp: "main",
+		OrderNum: 6, Path: "/pentest/fuzz", Component: "pentest/fuzz/index",
+		MenuType: "C", Icon: "Filter", ModuleID: "pentest",
+		Perms: "pentest:fuzz:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "认证与越权", Name: "PentestAccess", MicroApp: "main",
+		OrderNum: 7, Path: "/pentest/access", Component: "pentest/access/index",
+		MenuType: "C", Icon: "LockOn", ModuleID: "pentest",
+		Perms: "pentest:access:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "流量拦截", Name: "PentestTraffic", MicroApp: "main",
+		OrderNum: 8, Path: "/pentest/traffic", Component: "pentest/traffic/index",
+		MenuType: "C", Icon: "Swap", ModuleID: "pentest",
+		Perms: "pentest:intercept:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "风险与复测", Name: "PentestRisk", MicroApp: "main",
+		OrderNum: 9, Path: "/pentest/risk", Component: "pentest/risk/index",
+		MenuType: "C", Icon: "ChartBubble", ModuleID: "pentest",
+		Perms: "pentest:risk:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "基线检查", Name: "PentestBaseline", MicroApp: "main",
+		OrderNum: 13, Path: "/pentest/baseline", Component: "pentest/baseline/index",
+		MenuType: "C", Icon: "CheckCircle", ModuleID: "pentest",
+		Perms: "pentest:baseline:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "AI Copilot", Name: "PentestAI", MicroApp: "main",
+		OrderNum: 10, Path: "/pentest/ai", Component: "pentest/ai/index",
+		MenuType: "C", Icon: "Chat", ModuleID: "pentest",
+		Perms: "pentest:ai:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "通知与定时", Name: "PentestAutomation", MicroApp: "main",
+		OrderNum: 11, Path: "/pentest/automation", Component: "pentest/automation/index",
+		MenuType: "C", Icon: "Notification", ModuleID: "pentest",
+		Perms: "pentest:schedule:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "导出与 MCP", Name: "PentestExport", MicroApp: "main",
+		OrderNum: 12, Path: "/pentest/export", Component: "pentest/export/index",
+		MenuType: "C", Icon: "CloudDownload", ModuleID: "pentest",
+		Perms: "pentest:export:run",
+	}},
+	{ParentChain: "渗透测试/项目管理", Menu: models.Menu{
+		MenuName: "创建项目", Name: "PentestProjectCreate", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:project:manage",
+	}},
+	{ParentChain: "渗透测试/扫描任务", Menu: models.Menu{
+		MenuName: "创建扫描", Name: "PentestRunCreate", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:scan:run",
+	}},
+	{ParentChain: "渗透测试/扫描任务", Menu: models.Menu{
+		MenuName: "取消扫描", Name: "PentestRunCancel", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:scan:cancel",
+	}},
+	{ParentChain: "渗透测试/扫描任务", Menu: models.Menu{
+		MenuName: "阶段重跑", Name: "PentestStageRerun", MicroApp: "main",
+		OrderNum: 3, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:stage:rerun",
+	}},
+	{ParentChain: "渗透测试/网络通道", Menu: models.Menu{
+		MenuName: "管理网络", Name: "PentestNetworkManage", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:network:manage",
+	}},
+	{ParentChain: "渗透测试/网络通道", Menu: models.Menu{
+		MenuName: "测试网络", Name: "PentestNetworkTest", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:network:test",
+	}},
+	{ParentChain: "渗透测试/发现与证据", Menu: models.Menu{
+		MenuName: "复核发现", Name: "PentestFindingReview", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:finding:review",
+	}},
+	{ParentChain: "渗透测试/认证与越权", Menu: models.Menu{
+		MenuName: "管理凭证", Name: "PentestAuthManage", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:auth:manage",
+	}},
+	{ParentChain: "渗透测试/扩展测试", Menu: models.Menu{
+		MenuName: "审批 risky payload", Name: "PentestApprovalManage", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:approval:manage",
+	}},
+	{ParentChain: "渗透测试/流量拦截", Menu: models.Menu{
+		MenuName: "管理拦截", Name: "PentestInterceptManage", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:intercept:manage",
+	}},
+	{ParentChain: "渗透测试/流量拦截", Menu: models.Menu{
+		MenuName: "管理 CA", Name: "PentestInterceptCA", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:intercept:ca",
+	}},
+	{ParentChain: "渗透测试/流量拦截", Menu: models.Menu{
+		MenuName: "管理客户端", Name: "PentestInterceptClient", MicroApp: "main",
+		OrderNum: 3, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:intercept:client",
+	}},
+	{ParentChain: "渗透测试/AI Copilot", Menu: models.Menu{
+		MenuName: "使用 AI", Name: "PentestAIUse", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:ai:use",
+	}},
+	{ParentChain: "渗透测试/通知与定时", Menu: models.Menu{
+		MenuName: "管理定时", Name: "PentestScheduleManage", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:schedule:manage",
+	}},
+	{ParentChain: "渗透测试/通知与定时", Menu: models.Menu{
+		MenuName: "管理通知", Name: "PentestNotificationManage", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:notification:manage",
+	}},
+	{ParentChain: "渗透测试/导出与 MCP", Menu: models.Menu{
+		MenuName: "管理 Token", Name: "PentestExportTokenManage", MicroApp: "main",
+		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:export:token",
+	}},
 }
 
 // seedPermissions 菜单管理相关权限码，需在 auth.EnsureAuthSeedData 之后调用。

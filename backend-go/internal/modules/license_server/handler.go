@@ -38,6 +38,8 @@ func (h *Handler) RegisterAdmin(g gin.IRouter) {
 	g.POST("/:key/revoke", h.Revoke)
 	g.PUT("/:key/quotas", h.SetQuotas)
 	g.DELETE("/:key", h.Delete)
+	g.POST("/crl/generate", h.GenerateCRL)
+	g.GET("/crl/current", h.CurrentCRL)
 }
 
 // Register 注册路由。
@@ -48,6 +50,7 @@ func (h *Handler) Register(r *gin.Engine) {
 	api := r.Group("/api/v1")
 
 	api.POST("/activate", h.Activate)
+	api.POST("/license/time", h.TimeToken)
 
 	admin := api.Group("/licenses")
 	admin.Use(h.adminAuth())
@@ -59,6 +62,8 @@ func (h *Handler) Register(r *gin.Engine) {
 	admin.POST("/:key/revoke", h.Revoke)
 	admin.PUT("/:key/quotas", h.SetQuotas)
 	admin.DELETE("/:key", h.Delete)
+	admin.POST("/crl/generate", h.GenerateCRL)
+	admin.GET("/crl/current", h.CurrentCRL)
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": "license-server"})
@@ -84,18 +89,23 @@ func (h *Handler) adminAuth() gin.HandlerFunc {
 
 // issueReq 签发请求体。
 type issueReq struct {
-	Customer      string         `json:"customer"`
-	LicenseType   string         `json:"license_type"`
-	MachineCode   string         `json:"machine_code"`
-	NotBefore     *time.Time     `json:"not_before"`
-	ExpiresAt     time.Time      `json:"expires_at"`
-	GraceDays     int            `json:"grace_days"`
-	MaxServices   int            `json:"max_services"`
-	ServiceQuotas map[string]int `json:"service_quotas"`
-	MaxUsers      int            `json:"max_users"`
-	Modules       []string       `json:"authorized_modules"`
-	Issuer        string         `json:"issuer"`
-	LicenseKey    string         `json:"license_key"`
+	Customer         string          `json:"customer"`
+	LicenseType      string          `json:"license_type"`
+	MachineCode      string          `json:"machine_code"`
+	MachineFPVersion int             `json:"machine_fp_version"`
+	InstallPub       string          `json:"install_pub"`
+	InstallID        string          `json:"install_id"`
+	NotBefore        *time.Time      `json:"not_before"`
+	ExpiresAt        time.Time       `json:"expires_at"`
+	GraceDays        int             `json:"grace_days"`
+	MaxServices      int             `json:"max_services"`
+	ServiceQuotas    map[string]int  `json:"service_quotas"`
+	MaxUsers         int             `json:"max_users"`
+	Modules          []string        `json:"authorized_modules"`
+	Features         map[string]bool `json:"features"`
+	Limits           map[string]int  `json:"limits"`
+	Issuer           string          `json:"issuer"`
+	LicenseKey       string          `json:"license_key"`
 }
 
 // Issue POST /api/v1/licenses
@@ -106,18 +116,23 @@ func (h *Handler) Issue(c *gin.Context) {
 		return
 	}
 	res, err := h.svc.Issue(c.Request.Context(), IssueRequest{
-		Customer:      req.Customer,
-		LicenseType:   req.LicenseType,
-		MachineCode:   req.MachineCode,
-		NotBefore:     req.NotBefore,
-		ExpiresAt:     req.ExpiresAt,
-		GraceDays:     req.GraceDays,
-		MaxServices:   req.MaxServices,
-		ServiceQuotas: req.ServiceQuotas,
-		MaxUsers:      req.MaxUsers,
-		Modules:       req.Modules,
-		Issuer:        req.Issuer,
-		LicenseKey:    req.LicenseKey,
+		Customer:         req.Customer,
+		LicenseType:      req.LicenseType,
+		MachineCode:      req.MachineCode,
+		MachineFPVersion: req.MachineFPVersion,
+		InstallPub:       req.InstallPub,
+		InstallID:        req.InstallID,
+		NotBefore:        req.NotBefore,
+		ExpiresAt:        req.ExpiresAt,
+		GraceDays:        req.GraceDays,
+		MaxServices:      req.MaxServices,
+		ServiceQuotas:    req.ServiceQuotas,
+		MaxUsers:         req.MaxUsers,
+		Modules:          req.Modules,
+		Features:         req.Features,
+		Limits:           req.Limits,
+		Issuer:           req.Issuer,
+		LicenseKey:       req.LicenseKey,
 	}, operator(c))
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
@@ -173,7 +188,10 @@ func (h *Handler) Renew(c *gin.Context) {
 }
 
 type rebindReq struct {
-	MachineCode string `json:"machine_code"`
+	MachineCode      string `json:"machine_code"`
+	InstallPub       string `json:"install_pub"`
+	InstallID        string `json:"install_id"`
+	MachineFPVersion int    `json:"machine_fp_version"`
 }
 
 // Rebind POST /api/v1/licenses/:key/rebind
@@ -183,7 +201,7 @@ func (h *Handler) Rebind(c *gin.Context) {
 		fail(c, http.StatusUnprocessableEntity, "请求体格式错误："+err.Error())
 		return
 	}
-	res, err := h.svc.Rebind(c.Request.Context(), c.Param("key"), req.MachineCode, operator(c))
+	res, err := h.svc.Rebind(c.Request.Context(), c.Param("key"), req.MachineCode, operator(c), req.InstallPub, req.InstallID, req.MachineFPVersion)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
@@ -240,6 +258,8 @@ func (h *Handler) SetQuotas(c *gin.Context) {
 type activateReq struct {
 	ActivationCode string `json:"activation_code"`
 	MachineCode    string `json:"machine_code"`
+	InstallPub     string `json:"install_pub"`
+	InstallID      string `json:"install_id"`
 }
 
 // Activate POST /api/v1/activate
@@ -249,9 +269,44 @@ func (h *Handler) Activate(c *gin.Context) {
 		fail(c, http.StatusUnprocessableEntity, "请求体格式错误："+err.Error())
 		return
 	}
-	res, err := h.svc.Activate(c.Request.Context(), req.ActivationCode, req.MachineCode)
+	res, err := h.svc.Activate(c.Request.Context(), req.ActivationCode, req.MachineCode, req.InstallPub, req.InstallID)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// TimeToken POST /api/v1/license/time
+func (h *Handler) TimeToken(c *gin.Context) {
+	var req TimeTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusUnprocessableEntity, "请求体格式错误："+err.Error())
+		return
+	}
+	res, err := h.svc.IssueTimeToken(c.Request.Context(), req)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// GenerateCRL POST /crl/generate
+func (h *Handler) GenerateCRL(c *gin.Context) {
+	res, err := h.svc.GenerateCRL(c.Request.Context(), operator(c))
+	if err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// CurrentCRL GET /crl/current
+func (h *Handler) CurrentCRL(c *gin.Context) {
+	res, err := h.svc.CurrentCRL()
+	if err != nil {
+		fail(c, http.StatusNotFound, err.Error())
 		return
 	}
 	ok(c, res)

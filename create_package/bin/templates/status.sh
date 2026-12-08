@@ -51,6 +51,13 @@ if [ -n "$PORT_LINE" ]; then
 else
   echo "端口状态：未监听"
 fi
+# ---------- 统一入口代理（8443） ----------
+NSG_DIR="$INSTALL_DIR/nshttps_gm"
+if [ -x "$NSG_DIR/status.sh" ]; then
+  (cd "$NSG_DIR" && bash status.sh) || true
+else
+  echo "统一入口代理：未安装"
+fi
 # ---------- PID 状态 ----------
 if [ ! -f "$PID_FILE" ]; then
   echo "服务状态：未运行（无 PID 文件）"

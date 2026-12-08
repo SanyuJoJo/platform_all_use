@@ -3,6 +3,7 @@ import type {
   IssueLicenseReq,
   IssueLicenseResult,
   IssuedLicense,
+  LicenseCRLResult,
   LicenseQuotasReq,
 } from '@/types';
 
@@ -35,10 +36,15 @@ export const licenseCenterApi = {
     return request.post<IssueLicenseResult>(`/license-center/${key}/renew`, req);
   },
 
-  rebind(key: string, machineCode: string) {
+  rebind(key: string, machineCode: string, installPub?: string, installID?: string, fpVersion?: number) {
     return request.post<IssueLicenseResult>(
       `/license-center/${key}/rebind`,
-      { machine_code: machineCode },
+      {
+        machine_code: machineCode,
+        install_pub: installPub,
+        install_id: installID,
+        machine_fp_version: fpVersion,
+      },
     );
   },
 
@@ -55,5 +61,13 @@ export const licenseCenterApi = {
       `/license-center/${key}/quotas`,
       req,
     );
+  },
+
+  generateCRL() {
+    return request.post<LicenseCRLResult>('/license-center/crl/generate');
+  },
+
+  currentCRL() {
+    return request.get<LicenseCRLResult>('/license-center/crl/current');
   },
 };

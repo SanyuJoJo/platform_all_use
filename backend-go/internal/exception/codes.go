@@ -72,6 +72,24 @@ const (
 	CodeLicenseNotStarted     = 50011 // License 尚未生效（早于 not_before）
 	CodeLicenseServiceQuota   = 50012 // 服务实例数超限
 	CodeLicenseServiceNotAuth = 50013 // 服务未授权
+	// ---- License v3（时钟 / 吊销 / 密封）----
+	CodeLicenseClockRollback      = 50014 // 检测到系统时间回拨
+	CodeLicenseClockForward       = 50015 // 检测到系统时间前跳
+	CodeLicenseTrustedTimeUnavail = 50016 // 可信时间不可用
+	CodeLicenseRevoked            = 50017 // 授权已吊销
+	CodeLicenseVersionUnsupported = 50018 // 文件版本不支持
+	CodeLicenseKeyIDUnknown       = 50019 // 签名/加密密钥 ID 未知
+	CodeLicenseOfflineTooLong     = 50020 // 离线超过最大天数
+	CodeLicenseInstallMismatch    = 50021 // 安装标识不匹配
+	CodeLicenseActivationUsed     = 50022 // 激活码已使用
+	CodeLicenseClockStateMissing  = 50023 // 水位全部缺失
+	CodeLicenseProductMismatch    = 50024 // 产品标识不匹配
+	CodeLicenseSealedFormat       = 50025 // 密封格式/长度/magic 非法
+	CodeLicenseDecryptFailed      = 50026 // 解封失败（密钥不符/损坏）
+	CodeLicenseRecipientMismatch  = 50027 // 接收方指纹不匹配
+	CodeLicenseCodecFailed        = 50028 // 压缩/填充/CBOR 失败
+	CodeLicenseRequestSigInvalid  = 50029 // 申请签名无效
+	CodeLicenseFeatureNotAuth     = 50030 // 功能开关未授权
 	// ---- 菜单管理相关（v1.4 新增，动态路由）----
 	CodeMenuNotFound      = 60001 // 菜单不存在
 	CodeMenuHasChildren   = 60002 // 存在子菜单，无法删除

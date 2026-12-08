@@ -28,12 +28,11 @@ const (
 	FailClosed FailPolicy = "fail_closed"
 )
 
-// DefaultFailPolicy 默认选择 FailSoft。
+// DefaultFailPolicy 默认选择 FailClosed。
 //
-// fail-closed 会在"尚未签发/路径配错/首次部署"这类可自愈的常见情况下
-// 直接锁死产品；而授权到期本身已由 ExpiresAt 与宽限期精确控制，
-// 不依赖失败策略来兜底。
-const DefaultFailPolicy = FailSoft
+// 商业授权默认失败关闭：删除/损坏 License 不能继续以"上一次有效"运行。
+// 需要保留旧授权的场景可显式设为 FailSoft。
+const DefaultFailPolicy = FailClosed
 
 // Options 客户端装配参数。
 type Options struct {
@@ -94,6 +93,10 @@ func (c *Client) now() time.Time {
 func (c *Client) Reload(ctx context.Context) error {
 	err := c.reload(ctx)
 	c.mu.Lock()
+	if err != nil && c.opts.FailPolicy == FailClosed {
+		c.payload = nil
+		c.loaded = false
+	}
 	c.lastErr = err
 	c.mu.Unlock()
 	return err

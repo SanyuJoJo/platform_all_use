@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,7 +202,7 @@ func TestRevokeBlocksFurtherSigning(t *testing.T) {
 		time.Now().UTC().Add(400*24*time.Hour), nil, "t"); err == nil {
 		t.Error("吊销后不应允许续期")
 	}
-	if _, err := svc.Rebind(context.Background(), res.LicenseKey, "OTHER", "t"); err == nil {
+	if _, err := svc.Rebind(context.Background(), res.LicenseKey, "OTHER", "t", "", "", 0); err == nil {
 		t.Error("吊销后不应允许换绑")
 	}
 	// 激活也必须拒绝
@@ -215,7 +216,7 @@ func TestRebindChangesMachineCode(t *testing.T) {
 	svc := NewService(setupDB(t), &fakeSigner{})
 	res, _ := svc.Issue(context.Background(), sampleIssueRequest(), "t")
 
-	out, err := svc.Rebind(context.Background(), res.LicenseKey, "MACHINE-B", "t")
+	out, err := svc.Rebind(context.Background(), res.LicenseKey, "MACHINE-B", "t", "", "", 0)
 	if err != nil {
 		t.Fatalf("rebind: %v", err)
 	}
@@ -332,5 +333,31 @@ func TestListAndAudit(t *testing.T) {
 	db.Model(&AuditEvent{}).Count(&audits)
 	if audits < 3 {
 		t.Errorf("审计事件 = %d, want >=3", audits)
+	}
+}
+
+// TestIssueRejectsTermOver3Years 单份离线授权不得超过 3 年。
+func TestIssueRejectsTermOver3Years(t *testing.T) {
+	svc := NewService(setupDB(t), &fakeSigner{})
+	req := sampleIssueRequest()
+	req.ExpiresAt = time.Now().UTC().AddDate(3, 0, 1)
+	if _, err := svc.Issue(context.Background(), req, "t"); err == nil ||
+		!strings.Contains(err.Error(), "不能超过 3 年") {
+		t.Fatalf("expected term limit error, got %v", err)
+	}
+}
+
+// TestRenewRejectsTermOver3Years 续期后仍不得超过 3 年。
+func TestRenewRejectsTermOver3Years(t *testing.T) {
+	svc := NewService(setupDB(t), &fakeSigner{})
+	req := sampleIssueRequest()
+	res, err := svc.Issue(context.Background(), req, "t")
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	_, err = svc.Renew(context.Background(), res.LicenseKey,
+		time.Now().UTC().AddDate(4, 0, 0), nil, "t")
+	if err == nil || !strings.Contains(err.Error(), "不能超过 3 年") {
+		t.Fatalf("expected renew term limit error, got %v", err)
 	}
 }

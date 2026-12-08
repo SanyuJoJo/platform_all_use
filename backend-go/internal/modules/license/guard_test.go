@@ -26,7 +26,7 @@ func setupGuardDB(t *testing.T) *gorm.DB {
 	if sqlDB, e := db.DB(); e == nil {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
-	if err := db.AutoMigrate(&models.License{}, &models.User{}); err != nil {
+	if err := db.AutoMigrate(&models.License{}, &models.LicenseClockState{}, &models.LicenseQuotaUsage{}, &models.LicenseState{}, &models.User{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return db
@@ -127,21 +127,32 @@ func TestCheckServiceQuota_NoLicense(t *testing.T) {
 	}
 }
 
-// TestGuardPolicy_AllowWhenMissing 默认策略下未导入 License 放行，其余错误仍阻断。
+// TestGuardPolicy_AllowWhenMissing 显式放行策略下未导入 License 放行，其余错误仍阻断。
 func TestGuardPolicy_AllowWhenMissing(t *testing.T) {
 	db := setupGuardDB(t)
 	svc := NewService(db, nil)
-	g := NewGuard(svc, DefaultGuardOptions())
+	g := NewGuard(svc, GuardOptions{AllowWhenMissing: true})
 
 	// 未导入 → 放行
 	if err := g.CheckServiceQuota(QuotaServiceSSLProxy, 0); err != nil {
-		t.Errorf("默认策略下未导入 License 应放行，实际 %v", err)
+		t.Errorf("显式放行策略下未导入 License 应放行，实际 %v", err)
 	}
 
 	// 已导入但超配额 → 必须阻断
 	activate(t, db, nil)
 	if err := g.CheckServiceQuota(QuotaServiceSSLProxy, 2); err == nil {
 		t.Error("超配额必须阻断，不能被 AllowWhenMissing 放行")
+	}
+}
+
+// TestGuardPolicy_DefaultStrict 默认策略下未导入 License 必须阻断（fail-closed）。
+func TestGuardPolicy_DefaultStrict(t *testing.T) {
+	db := setupGuardDB(t)
+	svc := NewService(db, nil)
+	g := NewGuard(svc, DefaultGuardOptions())
+
+	if err := g.CheckServiceQuota(QuotaServiceSSLProxy, 0); err == nil {
+		t.Error("默认策略下未导入 License 应阻断")
 	}
 }
 
@@ -197,5 +208,46 @@ func TestCheckServiceQuota_NotStarted(t *testing.T) {
 	err := svc.CheckServiceQuota(QuotaServiceSSLProxy, 0)
 	if got := codeOf(err); got != exception.CodeLicenseNotStarted {
 		t.Errorf("code = %d, want %d", got, exception.CodeLicenseNotStarted)
+	}
+}
+
+// TestCheckFeature 功能开关：未声明默认关闭，显式 true 放行。
+func TestCheckFeature(t *testing.T) {
+	db := setupGuardDB(t)
+	activate(t, db, func(l *models.License) {
+		l.Features = models.BoolMap{"audit_export": true, "backup": false}
+	})
+	svc := NewService(db, nil)
+
+	if err := svc.CheckFeature("audit_export"); err != nil {
+		t.Errorf("audit_export 应放行: %v", err)
+	}
+	if got := codeOf(svc.CheckFeature("backup")); got != exception.CodeLicenseFeatureNotAuth {
+		t.Errorf("backup code = %d, want %d", got, exception.CodeLicenseFeatureNotAuth)
+	}
+	if got := codeOf(svc.CheckFeature("unknown")); got != exception.CodeLicenseFeatureNotAuth {
+		t.Errorf("unknown code = %d, want %d", got, exception.CodeLicenseFeatureNotAuth)
+	}
+}
+
+// TestCheckLimit 未配置/0 不限制，超限拒绝。
+func TestCheckLimit(t *testing.T) {
+	db := setupGuardDB(t)
+	activate(t, db, func(l *models.License) {
+		l.Limits = models.IntMap{"max_nodes": 2, "unlimited": 0}
+	})
+	svc := NewService(db, nil)
+
+	if err := svc.CheckLimit("max_nodes", 1); err != nil {
+		t.Errorf("1/2 应放行: %v", err)
+	}
+	if got := codeOf(svc.CheckLimit("max_nodes", 2)); got != exception.CodeLicenseServiceQuota {
+		t.Errorf("2/2 code = %d, want %d", got, exception.CodeLicenseServiceQuota)
+	}
+	if err := svc.CheckLimit("unlimited", 100); err != nil {
+		t.Errorf("0 表示不限制: %v", err)
+	}
+	if err := svc.CheckLimit("not_configured", 1000); err != nil {
+		t.Errorf("未配置表示不限制: %v", err)
 	}
 }

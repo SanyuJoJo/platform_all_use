@@ -14,9 +14,9 @@ import (
 //   - MenuType：M=目录，C=菜单，F=按钮；
 //   - Name    ：英文路由名（PascalCase），全局唯一，供 Vue Router 使用；
 //   - MicroApp：所属微应用 id（main/auth/module_manager/audit_log/license/
-//               crypto_console/ssl_proxy），用于 qiankun 子应用路由分发；
+//     crypto_console/ssl_proxy），用于 qiankun 子应用路由分发；
 //   - Perms   ：与 auth_permission.code 对齐的三段式权限码，
-//              为空表示所有登录用户可见；
+//     为空表示所有登录用户可见；
 //   - Path    ：路由地址（M/C 必填，F 忽略）；
 //   - Component：Vue 组件相对路径（相对 views/），M 目录固定为 Layout；
 //   - IsFrame ：是否外链，0=是，1=否；

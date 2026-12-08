@@ -33,6 +33,11 @@ var canonicalFieldOrder = []string{
 	"authorized_modules",
 	"features",
 	"issuer",
+	"license_id",
+	"nonce",
+	"sequence",
+	"limits",
+	"machine_fp_version",
 }
 
 // CanonicalString 返回 v2 payload 的单行 canonical 载体（参与签名）。
@@ -42,6 +47,19 @@ func (p *PayloadV2) CanonicalString() (string, error) {
 		v, err := p.fieldValue(key)
 		if err != nil {
 			return "", err
+		}
+		// 扩展字段为空时不出现在 canonical 中，保证旧授权签名不变。
+		if key == "sequence" && p.Sequence == 0 {
+			continue
+		}
+		if key == "limits" && len(p.Limits) == 0 {
+			continue
+		}
+		if key == "machine_fp_version" && p.MachineFPVersion == 0 {
+			continue
+		}
+		if (key == "license_id" || key == "nonce") && v == "" {
+			continue
 		}
 		vals = append(vals, key+KeyValueSep+v)
 	}
@@ -90,6 +108,20 @@ func (p *PayloadV2) fieldValue(key string) (string, error) {
 		return url.QueryEscape(string(b)), nil
 	case "issuer":
 		return url.QueryEscape(p.Issuer), nil
+	case "license_id":
+		return url.QueryEscape(p.LicenseID), nil
+	case "nonce":
+		return url.QueryEscape(p.Nonce), nil
+	case "sequence":
+		return fmt.Sprint(p.Sequence), nil
+	case "limits":
+		b, err := json.Marshal(p.Limits)
+		if err != nil {
+			return "", fmt.Errorf("序列化 limits 失败: %w", err)
+		}
+		return url.QueryEscape(string(b)), nil
+	case "machine_fp_version":
+		return fmt.Sprint(p.MachineFPVersion), nil
 	default:
 		return "", fmt.Errorf("未知 canonical 字段: %s", key)
 	}
@@ -203,6 +235,28 @@ func (p *PayloadV2) setField(key, val string) error {
 		p.Features = FeatureFlags(m)
 	case "issuer":
 		p.Issuer = val
+	case "license_id":
+		p.LicenseID = val
+	case "nonce":
+		p.Nonce = val
+	case "sequence":
+		var v int
+		if _, err := fmt.Sscanf(val, "%d", &v); err != nil {
+			return fmt.Errorf("sequence 非法: %q", val)
+		}
+		p.Sequence = v
+	case "limits":
+		var m map[string]int
+		if err := json.Unmarshal([]byte(val), &m); err != nil {
+			return fmt.Errorf("limits 非法: %w", err)
+		}
+		p.Limits = m
+	case "machine_fp_version":
+		var v int
+		if _, err := fmt.Sscanf(val, "%d", &v); err != nil {
+			return fmt.Errorf("machine_fp_version 非法: %q", val)
+		}
+		p.MachineFPVersion = v
 	default:
 		// 未知字段：为兼容未来新增字段，跳过。
 	}

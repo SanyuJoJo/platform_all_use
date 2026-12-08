@@ -17,7 +17,7 @@
         :auto-upload="false"
         :files="uploadFiles"
         :max="1"
-        accept=".lic,.json,.txt"
+        accept=".plic,.lic,.json,.txt"
         @change="handleFileChange"
         @remove="handleFileRemove"
       >

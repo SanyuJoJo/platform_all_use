@@ -171,7 +171,12 @@ func (s *Service) CreateRoom(userID uint, req *CreateRoomReq) (*Room, error) {
 		room.ProxyKey = key
 	}
 
-	if err := s.db.Create(room).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := reserveServiceQuota(tx, "live"); err != nil {
+			return err
+		}
+		return tx.Create(room).Error
+	}); err != nil {
 		if room.ProxyKey != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -304,7 +309,12 @@ func (s *Service) DeleteRoom(userID uint, roomID uint) error {
 		}
 	}
 
-	if err := s.db.Delete(&room).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&room).Error; err != nil {
+			return err
+		}
+		return releaseServiceQuota(tx, "live")
+	}); err != nil {
 		return exception.New(exception.CodeInternalError, "删除直播间失败", 500, nil)
 	}
 

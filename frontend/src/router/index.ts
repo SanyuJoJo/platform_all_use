@@ -3,6 +3,7 @@ import { useUserStore } from '@/store/user'
 import { usePermissionStore } from '@/store/permission'
 import { useMenuStore } from '@/store/menu'
 import { findFirstMenuPath } from '@/utils/menu'
+import { filterRoutableTree } from '@/router/dynamic'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -64,8 +65,12 @@ router.beforeEach(async (to) => {
   if (!permissionStore.loaded) {
     try {
       const tree = await permissionStore.fetchRouters()
+      // 菜单与路由必须来自同一棵“可注册”的树：
+      // 组件缺失的菜单不再显示，避免点击后无路由可跳转。
+      const routableTree = filterRoutableTree(tree)
+      permissionStore.setRouteTree(routableTree)
       permissionStore.registerRoutes(router)
-      menuStore.buildMenus(tree)
+      menuStore.buildMenus(routableTree)
     } catch (e) {
       console.error('[router] 动态路由加载失败', e)
       userStore.logout()

@@ -245,6 +245,199 @@ var seedRoutePermissions = []models.RoutePermission{
 	{HTTPMethod: "GET", RoutePattern: "/api/v1/upgrade/packages", PermissionCode: "upgrade:package:view", ModuleID: "upgrade", Description: "升级包列表"},
 	{HTTPMethod: "POST", RoutePattern: "/api/v1/upgrade/run", PermissionCode: "upgrade:package:run", ModuleID: "upgrade", Description: "执行升级"},
 	{HTTPMethod: "POST", RoutePattern: "/api/v1/upgrade/rollback", PermissionCode: "upgrade:package:rollback", ModuleID: "upgrade", Description: "回退升级"},
+
+	// =====================================================================
+	// 渗透测试平台（pentest，MVP-0）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/projects", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "项目列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/projects", PermissionCode: "pentest:project:manage", ModuleID: "pentest", Description: "创建项目"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/projects/:id", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "项目详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/projects/:id/scopes", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "范围列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/projects/:id/scopes", PermissionCode: "pentest:project:manage", ModuleID: "pentest", Description: "新增范围"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/projects/:id/snapshot", PermissionCode: "pentest:project:manage", ModuleID: "pentest", Description: "生成范围快照"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/projects/:id/assets", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "项目资产"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/projects/:id/ports", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "项目端口"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/assets/:id", PermissionCode: "pentest:asset:view", ModuleID: "pentest", Description: "资产详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/artifacts/:id", PermissionCode: "pentest:asset:view", ModuleID: "pentest", Description: "证据下载"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/profiles", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "扫描预设列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/stages/:stage/preview", PermissionCode: "pentest:stage:adhoc", ModuleID: "pentest", Description: "单阶段预演"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/runs", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "run 列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/runs", PermissionCode: "pentest:scan:run", ModuleID: "pentest", Description: "创建 run"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/runs/:id", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "run 详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/runs/:id/stream", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "run SSE"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/runs/:id/network-path", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "网络路径"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/runs/:id/traffic", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "流量会话索引"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/runs/:id/cancel", PermissionCode: "pentest:scan:cancel", ModuleID: "pentest", Description: "取消 run"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/runs/:id/pause", PermissionCode: "pentest:scan:cancel", ModuleID: "pentest", Description: "暂停 run"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/runs/:id/resume", PermissionCode: "pentest:scan:run", ModuleID: "pentest", Description: "续跑 run"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/runs/:id/stages/:stage/rerun", PermissionCode: "pentest:stage:rerun", ModuleID: "pentest", Description: "阶段重跑"},
+
+	// 只读 REST（与写路由组物理隔离）
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/projects", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "只读项目列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/projects/:id/summary", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "只读项目概览"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/projects/:id/assets", PermissionCode: "pentest:project:view", ModuleID: "pentest", Description: "只读项目资产"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/projects/:id/findings", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "只读项目发现（MVP-1 前为空）"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/runs", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "只读 run 列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/runs/:id", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "只读 run 详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/runs/:id/network-path", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "只读网络路径"},
+
+	// =====================================================================
+	// 网络通道（MVP-0.5）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/proxy-nodes", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "代理节点列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/proxy-nodes", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "创建代理节点"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/proxy-nodes/:id", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "代理节点详情"},
+	{HTTPMethod: "PUT", RoutePattern: "/api/v1/pentest/network/proxy-nodes/:id", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "更新代理节点"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/network/proxy-nodes/:id", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "吊销代理节点"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/proxy-nodes/:id/test", PermissionCode: "pentest:network:test", ModuleID: "pentest", Description: "测试代理节点"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/proxy-chains", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "代理链列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/proxy-chains", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "创建代理链"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/proxy-chains/:id", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "代理链详情"},
+	{HTTPMethod: "PUT", RoutePattern: "/api/v1/pentest/network/proxy-chains/:id", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "更新代理链"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/network/proxy-chains/:id", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "停用代理链"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/proxy-chains/:id/test", PermissionCode: "pentest:network:test", ModuleID: "pentest", Description: "测试代理链"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/egress-profiles", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "出口策略列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/egress-profiles", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "创建出口策略"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/network/egress-profiles/:id", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "停用出口策略"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/egress-bindings", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "出口绑定列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/egress-bindings", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "创建出口绑定"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/network/egress-bindings/:id", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "删除出口绑定"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/authorizations", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "网络授权列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/authorizations", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "创建网络授权"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/authorizations/:id/revoke", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "撤销网络授权"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/health", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "代理健康记录"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/relay-agents", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "Relay 列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/relay-tunnels", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "Relay 隧道指标"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "注册 Relay"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/heartbeat", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "Relay 心跳"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tunnel-probe", PermissionCode: "pentest:network:test", ModuleID: "pentest", Description: "Relay 隧道探测"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/revoke", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "吊销 Relay"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "Relay 任务列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks/stats", PermissionCode: "pentest:network:view", ModuleID: "pentest", Description: "Relay 任务统计"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "创建 Relay 任务"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks/:taskId/cancel", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "取消 Relay 任务"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks/:taskId/retry", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "重试 Relay 任务"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks/batch-cancel", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "批量取消 Relay 任务"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/network/relay-agents/:id/tasks/batch-retry", PermissionCode: "pentest:network:manage", ModuleID: "pentest", Description: "批量重试 Relay 任务"},
+
+	// =====================================================================
+	// 发现、验证与报告（MVP-1）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/findings", PermissionCode: "pentest:finding:view", ModuleID: "pentest", Description: "发现列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/findings/:id", PermissionCode: "pentest:finding:view", ModuleID: "pentest", Description: "发现详情"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/findings/:id/review", PermissionCode: "pentest:finding:review", ModuleID: "pentest", Description: "人工复核发现"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/reports", PermissionCode: "pentest:report:view", ModuleID: "pentest", Description: "报告列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/reports/:id", PermissionCode: "pentest:report:view", ModuleID: "pentest", Description: "报告详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/reports/:id/download", PermissionCode: "pentest:report:view", ModuleID: "pentest", Description: "下载报告"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/findings/:id", PermissionCode: "pentest:scan:view", ModuleID: "pentest", Description: "只读发现详情"},
+
+	// =====================================================================
+	// Fuzz（MVP-2）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/baseline/checks", PermissionCode: "pentest:baseline:view", ModuleID: "pentest", Description: "基线检查结果"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/baseline/standards", PermissionCode: "pentest:baseline:view", ModuleID: "pentest", Description: "基线标准版本"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/baseline/credentials", PermissionCode: "pentest:baseline:view", ModuleID: "pentest", Description: "弱口令命中（脱敏）"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/fuzz/jobs", PermissionCode: "pentest:fuzz:view", ModuleID: "pentest", Description: "Fuzz 任务列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/fuzz/results", PermissionCode: "pentest:fuzz:view", ModuleID: "pentest", Description: "Fuzz 结果列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/fuzz/wordlists", PermissionCode: "pentest:fuzz:view", ModuleID: "pentest", Description: "Fuzz 语料库"},
+
+	// =====================================================================
+	// 认证态与越权（MVP-2）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/auths", PermissionCode: "pentest:auth:view", ModuleID: "pentest", Description: "扫描凭证列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/auths", PermissionCode: "pentest:auth:manage", ModuleID: "pentest", Description: "创建扫描凭证"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/auths/:id", PermissionCode: "pentest:auth:manage", ModuleID: "pentest", Description: "吊销扫描凭证"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/resources", PermissionCode: "pentest:access:view", ModuleID: "pentest", Description: "资源列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/access/tests", PermissionCode: "pentest:access:view", ModuleID: "pentest", Description: "越权用例列表"},
+
+	// 审批 Inbox（MVP-2）
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/approvals", PermissionCode: "pentest:approval:manage", ModuleID: "pentest", Description: "审批列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/approvals/:id/approve", PermissionCode: "pentest:approval:manage", ModuleID: "pentest", Description: "批准 risky payload"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/approvals/:id/reject", PermissionCode: "pentest:approval:manage", ModuleID: "pentest", Description: "拒绝 risky payload"},
+
+	// =====================================================================
+	// 加密流量拦截（MVP-2.5）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/policies", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "拦截策略列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/policies", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "创建拦截策略"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/policies/:id", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "拦截策略详情"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/intercept/policies/:id", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "停用拦截策略"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/ca", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "CA 列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/ca", PermissionCode: "pentest:intercept:ca", ModuleID: "pentest", Description: "创建 CA"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/ca/:id/download", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "下载 CA 证书"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/ca/:id/revoke", PermissionCode: "pentest:intercept:ca", ModuleID: "pentest", Description: "吊销 CA"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/authorizations", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "拦截授权列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/authorizations", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "创建拦截授权"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/authorizations/:id/revoke", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "撤销拦截授权"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/clients", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "客户端列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/clients", PermissionCode: "pentest:intercept:client", ModuleID: "pentest", Description: "创建客户端接入"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/clients/:id/verify", PermissionCode: "pentest:intercept:client", ModuleID: "pentest", Description: "验证客户端"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/clients/:id/revoke", PermissionCode: "pentest:intercept:client", ModuleID: "pentest", Description: "吊销客户端"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/proxy/status", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "MITM 代理状态"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/proxy/start", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "启动 MITM 代理"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/proxy/stop", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "停止 MITM 代理"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/proxy/keylog", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "下载 MITM Keylog"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/proxy/pcap", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "下载 MITM PCAP"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/proxy/pcaps", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "MITM PCAP 列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/proxy/pcaps/:name", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "下载指定 MITM PCAP"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/intercept/proto-descriptors", PermissionCode: "pentest:intercept:view", ModuleID: "pentest", Description: "protobuf descriptor 列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/intercept/proto-descriptors", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "上传 protobuf descriptor"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/intercept/proto-descriptors/:id", PermissionCode: "pentest:intercept:manage", ModuleID: "pentest", Description: "删除 protobuf descriptor"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/sessions", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "流量会话列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/grpc-stats", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "gRPC 调用统计"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/sessions/:id", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "流量会话详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/records/:id", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "流量记录详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/records/:id/body", PermissionCode: "pentest:traffic:body", ModuleID: "pentest", Description: "流量正文"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/secrets", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "流量敏感信息"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/traffic/export", PermissionCode: "pentest:traffic:export", ModuleID: "pentest", Description: "导出流量"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/traffic/exports/:id", PermissionCode: "pentest:traffic:view", ModuleID: "pentest", Description: "导出状态"},
+
+	// =====================================================================
+	// 风险评估与复测（MVP-3）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/risk/scores", PermissionCode: "pentest:risk:view", ModuleID: "pentest", Description: "风险评分"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/risk/assets", PermissionCode: "pentest:risk:view", ModuleID: "pentest", Description: "资产风险"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/risk/attack-chains", PermissionCode: "pentest:risk:view", ModuleID: "pentest", Description: "攻击链"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/retests", PermissionCode: "pentest:retest:view", ModuleID: "pentest", Description: "复测列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/retests/:id", PermissionCode: "pentest:retest:view", ModuleID: "pentest", Description: "复测详情"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/retests/:id/diff", PermissionCode: "pentest:retest:view", ModuleID: "pentest", Description: "复测差异"},
+
+	// =====================================================================
+	// AI Copilot（MVP-3）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/ai/plans", PermissionCode: "pentest:ai:view", ModuleID: "pentest", Description: "AI 计划列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/ai/plans/:id", PermissionCode: "pentest:ai:view", ModuleID: "pentest", Description: "AI 计划详情"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/ai/plans", PermissionCode: "pentest:ai:use", ModuleID: "pentest", Description: "生成 AI 计划"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/ai/plans/:id/confirm", PermissionCode: "pentest:ai:use", ModuleID: "pentest", Description: "确认 AI 计划"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/ai/plans/:id/reject", PermissionCode: "pentest:ai:use", ModuleID: "pentest", Description: "拒绝 AI 计划"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/ai/analyze", PermissionCode: "pentest:ai:use", ModuleID: "pentest", Description: "生成 AI 解读"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/ai/insights", PermissionCode: "pentest:ai:view", ModuleID: "pentest", Description: "AI 解读列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/ai/usage", PermissionCode: "pentest:ai:view", ModuleID: "pentest", Description: "AI 用量"},
+
+	// =====================================================================
+	// 通知与定时（MVP-3）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/schedules", PermissionCode: "pentest:schedule:view", ModuleID: "pentest", Description: "定时任务列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/schedules", PermissionCode: "pentest:schedule:manage", ModuleID: "pentest", Description: "创建定时任务"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/schedules/:id", PermissionCode: "pentest:schedule:manage", ModuleID: "pentest", Description: "删除定时任务"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/schedules/:id/run", PermissionCode: "pentest:schedule:manage", ModuleID: "pentest", Description: "立即执行定时任务"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/notifications", PermissionCode: "pentest:notification:view", ModuleID: "pentest", Description: "通知列表"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/notifications/events", PermissionCode: "pentest:notification:view", ModuleID: "pentest", Description: "通知事件"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/notifications", PermissionCode: "pentest:notification:manage", ModuleID: "pentest", Description: "创建通知"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/notifications/:id", PermissionCode: "pentest:notification:manage", ModuleID: "pentest", Description: "删除通知"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/notifications/:id/test", PermissionCode: "pentest:notification:manage", ModuleID: "pentest", Description: "测试通知"},
+
+	// =====================================================================
+	// 只读导出 / MCP（MVP-3）
+	// =====================================================================
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/projects/:id/export.jsonl", PermissionCode: "pentest:export:run", ModuleID: "pentest", Description: "JSONL 导出"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/read/projects/:id/export/relay-tasks.jsonl", PermissionCode: "pentest:export:run", ModuleID: "pentest", Description: "Relay 任务 JSONL 导出"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/read/projects/:id/snapshot", PermissionCode: "pentest:export:run", ModuleID: "pentest", Description: "SQLite 快照"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/artifacts/:id/download", PermissionCode: "pentest:export:run", ModuleID: "pentest", Description: "下载快照"},
+	{HTTPMethod: "GET", RoutePattern: "/api/v1/pentest/export-tokens", PermissionCode: "pentest:export:token", ModuleID: "pentest", Description: "Token 列表"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/export-tokens", PermissionCode: "pentest:export:token", ModuleID: "pentest", Description: "创建 Token"},
+	{HTTPMethod: "DELETE", RoutePattern: "/api/v1/pentest/export-tokens/:id", PermissionCode: "pentest:export:token", ModuleID: "pentest", Description: "吊销 Token"},
+	{HTTPMethod: "POST", RoutePattern: "/api/v1/pentest/mcp", PermissionCode: "", ModuleID: "pentest", Description: "MCP JSON-RPC（Token 认证）"},
 }
 
 // SeedSourceBuiltin 由种子写入的行标记。

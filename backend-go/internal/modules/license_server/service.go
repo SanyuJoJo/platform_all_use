@@ -9,10 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"backend-go/internal/models"
 	lic "backend-go/internal/modules/license"
+	"backend-go/pkg/licensecodec"
 )
 
 // 授权类型白名单。
@@ -30,6 +32,11 @@ type Signer interface {
 type Service struct {
 	db     *gorm.DB
 	signer Signer
+
+	sealBin string
+	sealKey string
+	signKid string
+	encKid  string
 }
 
 // NewService 构造签发服务。
@@ -37,19 +44,45 @@ func NewService(db *gorm.DB, signer Signer) *Service {
 	return &Service{db: db, signer: signer}
 }
 
+// EnableSealing 启用密封签发（PLIC1）。
+//
+// 需要 license_core、签发私钥与 kid/ekid。未启用时继续输出 v2 明文。
+func (s *Service) EnableSealing(bin, signKey, signKid, encKid string) {
+	s.sealBin = strings.TrimSpace(bin)
+	s.sealKey = strings.TrimSpace(signKey)
+	s.signKid = strings.TrimSpace(signKid)
+	s.encKid = strings.TrimSpace(encKid)
+}
+
+func (s *Service) sealingEnabled() bool {
+	return s != nil && s.sealBin != "" && s.sealKey != ""
+}
+
+func formatOfContent(content []byte) string {
+	if strings.HasPrefix(strings.TrimSpace(string(content)), "PLIC1.") {
+		return "plic1"
+	}
+	return "v2"
+}
+
 // IssueRequest 签发请求。
 type IssueRequest struct {
-	Customer      string         `json:"customer" binding:"max=200"`
-	LicenseType   string         `json:"license_type" binding:"required"`
-	MachineCode   string         `json:"machine_code" binding:"max=255"`
-	NotBefore     *time.Time     `json:"not_before"`
-	ExpiresAt     time.Time      `json:"expires_at" binding:"required"`
-	GraceDays     int            `json:"grace_days"`
-	MaxServices   int            `json:"max_services"`
-	ServiceQuotas map[string]int `json:"service_quotas"`
-	MaxUsers      int            `json:"max_users"`
-	Modules       []string       `json:"authorized_modules"`
-	Issuer        string         `json:"issuer" binding:"max=100"`
+	Customer         string          `json:"customer" binding:"max=200"`
+	LicenseType      string          `json:"license_type" binding:"required"`
+	MachineCode      string          `json:"machine_code" binding:"max=255"`
+	MachineFPVersion int             `json:"machine_fp_version"`
+	InstallPub       string          `json:"install_pub"`
+	InstallID        string          `json:"install_id" binding:"max=64"`
+	NotBefore        *time.Time      `json:"not_before"`
+	ExpiresAt        time.Time       `json:"expires_at" binding:"required"`
+	GraceDays        int             `json:"grace_days"`
+	MaxServices      int             `json:"max_services"`
+	ServiceQuotas    map[string]int  `json:"service_quotas"`
+	MaxUsers         int             `json:"max_users"`
+	Modules          []string        `json:"authorized_modules"`
+	Features         map[string]bool `json:"features"`
+	Limits           map[string]int  `json:"limits"`
+	Issuer           string          `json:"issuer" binding:"max=100"`
 	// LicenseKey 可选；留空自动生成。
 	LicenseKey string `json:"license_key" binding:"max=255"`
 }
@@ -57,7 +90,9 @@ type IssueRequest struct {
 // Result 签发结果。
 type Result struct {
 	LicenseKey string `json:"license_key"`
-	// Content .lic 文件内容（JSON），可直接下发或写盘。
+	// Format plic1 / v2。
+	Format string `json:"format,omitempty"`
+	// Content .lic/.plic 文件内容，可直接下发或写盘。
 	Content []byte `json:"-"`
 	// ContentText 便于 HTTP 直接返回字符串。
 	ContentText    string         `json:"content"`
@@ -90,6 +125,11 @@ func (s *Service) Issue(ctx context.Context, req IssueRequest, operator string) 
 		return nil, fmt.Errorf("license_key 已存在: %s", req.LicenseKey)
 	}
 
+	// 默认新签发使用 v3 复合指纹；旧客户可显式传 1/2。
+	if req.MachineFPVersion <= 0 {
+		req.MachineFPVersion = 3
+	}
+
 	notBefore := time.Now().UTC()
 	if req.NotBefore != nil {
 		notBefore = req.NotBefore.UTC()
@@ -101,10 +141,16 @@ func (s *Service) Issue(ctx context.Context, req IssueRequest, operator string) 
 	}
 
 	rec := &IssuedLicense{
+		LicenseID:          uuid.Must(uuid.NewV7()).String(),
 		LicenseKey:         req.LicenseKey,
+		Nonce:              generateNonce(),
+		Sequence:           1,
 		Customer:           strings.TrimSpace(req.Customer),
 		LicenseType:        req.LicenseType,
 		MachineCode:        strings.TrimSpace(req.MachineCode),
+		MachineFPVersion:   req.MachineFPVersion,
+		InstallPub:         req.InstallPub,
+		InstallID:          strings.TrimSpace(req.InstallID),
 		IssuedAt:           time.Now().UTC(),
 		NotBefore:          notBefore,
 		ExpiresAt:          req.ExpiresAt.UTC(),
@@ -113,8 +159,14 @@ func (s *Service) Issue(ctx context.Context, req IssueRequest, operator string) 
 		ServiceQuotas:      models.IntMap(req.ServiceQuotas),
 		MaxUsers:           req.MaxUsers,
 		Modules:            models.StringArray(req.Modules),
+		Features:           models.BoolMap(req.Features),
+		Limits:             models.IntMap(req.Limits),
 		Issuer:             req.Issuer,
 		ActivationCodeHash: hash,
+		FormatVersion:      lic.FormatVersionV2,
+	}
+	if s.sealingEnabled() && rec.InstallPub != "" {
+		rec.FormatVersion = 3
 	}
 
 	content, sigHex, err := s.signRecord(ctx, rec)
@@ -123,6 +175,7 @@ func (s *Service) Issue(ctx context.Context, req IssueRequest, operator string) 
 		return nil, err
 	}
 	rec.LastSignature = sigHex
+	rec.EnvelopeText = string(content)
 
 	if err := s.db.Create(rec).Error; err != nil {
 		s.audit("issue", req.LicenseKey, operator, err.Error(), false)
@@ -135,6 +188,7 @@ func (s *Service) Issue(ctx context.Context, req IssueRequest, operator string) 
 
 	return &Result{
 		LicenseKey:     rec.LicenseKey,
+		Format:         formatOfContent(content),
 		Content:        content,
 		ContentText:    string(content),
 		ActivationCode: activation,
@@ -155,6 +209,9 @@ func (s *Service) Renew(ctx context.Context, licenseKey string, newExpiry time.T
 	if newExpiry.UTC().Before(rec.NotBefore) {
 		return nil, fmt.Errorf("新到期时间不能早于生效时间")
 	}
+	if limit := maxExpiryFor(time.Now().UTC()); newExpiry.UTC().After(limit) {
+		return nil, fmt.Errorf("续期后有效期不能超过 3 年（最晚 %s）", limit.Format(time.RFC3339))
+	}
 	rec.ExpiresAt = newExpiry.UTC()
 	if graceDays != nil {
 		if *graceDays < 0 || *graceDays > 365 {
@@ -166,12 +223,21 @@ func (s *Service) Renew(ctx context.Context, licenseKey string, newExpiry time.T
 }
 
 // Rebind 换绑：修改机器码并重新签发。
-func (s *Service) Rebind(ctx context.Context, licenseKey, newMachineCode, operator string) (*Result, error) {
+func (s *Service) Rebind(ctx context.Context, licenseKey, newMachineCode, operator string, installPub, installID string, fpVersion int) (*Result, error) {
 	rec, err := s.mustLoad(licenseKey)
 	if err != nil {
 		return nil, err
 	}
 	rec.MachineCode = strings.TrimSpace(newMachineCode)
+	if installPub != "" {
+		rec.InstallPub = installPub
+	}
+	if installID != "" {
+		rec.InstallID = strings.TrimSpace(installID)
+	}
+	if fpVersion > 0 {
+		rec.MachineFPVersion = fpVersion
+	}
 	return s.resignAndSave(ctx, rec, "rebind", operator)
 }
 
@@ -305,10 +371,17 @@ func (s *Service) List(page, pageSize int, keyword string) ([]*IssuedLicense, in
 //
 // 激活码只存摘要，因此这里做全表比对不现实；实际部署应改为
 // "激活码前 8 位作索引 + 摘要比对"。MVP 阶段授权量小，直接线性比对。
-func (s *Service) Activate(ctx context.Context, activationCode, machineCode string) (*Result, error) {
+func (s *Service) Activate(ctx context.Context, activationCode, machineCode string, install ...string) (*Result, error) {
 	code := strings.TrimSpace(activationCode)
 	if code == "" {
 		return nil, fmt.Errorf("激活码不能为空")
+	}
+	installPub, installID := "", ""
+	if len(install) > 0 {
+		installPub = install[0]
+	}
+	if len(install) > 1 {
+		installID = strings.TrimSpace(install[1])
 	}
 	hash := hashCode(code)
 
@@ -333,17 +406,54 @@ func (s *Service) Activate(ctx context.Context, activationCode, machineCode stri
 		return nil, fmt.Errorf("机器码不匹配")
 	}
 
+	// 激活码一次性：首次绑定机器；之后仅允许同一机器重复下载。
+	machineCode = strings.TrimSpace(machineCode)
+	if rec.ActivationUsedAt != nil {
+		if rec.ActivationUsedMachine != "" && rec.ActivationUsedMachine != machineCode {
+			return nil, fmt.Errorf("激活码已使用（已绑定其他机器 %s）",
+				truncate(rec.ActivationUsedMachine, 12))
+		}
+	} else {
+		now := time.Now().UTC()
+		rec.ActivationUsedAt = &now
+		rec.ActivationUsedMachine = machineCode
+	}
+	rec.ActivationCount++
+	if rec.LicenseID == "" {
+		rec.LicenseID = uuid.Must(uuid.NewV7()).String()
+	}
+	if rec.Nonce == "" {
+		rec.Nonce = generateNonce()
+	}
+	if rec.Sequence < 1 {
+		rec.Sequence = 1
+	}
+	if installPub != "" {
+		rec.InstallPub = installPub
+		if installID != "" {
+			rec.InstallID = installID
+		}
+		if s.sealingEnabled() {
+			rec.FormatVersion = 3
+		}
+	}
+	if strings.TrimSpace(rec.InstallPub) == "" {
+		rec.FormatVersion = lic.FormatVersionV2
+	}
+
 	content, sigHex, err := s.signRecord(ctx, &rec)
 	if err != nil {
 		return nil, err
 	}
 	rec.LastSignature = sigHex
+	rec.EnvelopeText = string(content)
 	_ = s.db.Save(&rec).Error
 
 	s.audit("activate", rec.LicenseKey, "", "machine="+machineCode, true)
 
 	return &Result{
 		LicenseKey:  rec.LicenseKey,
+		Format:      formatOfContent(content),
 		Content:     content,
 		ContentText: string(content),
 		Record:      &rec,
@@ -369,12 +479,28 @@ func (s *Service) resignAndSave(ctx context.Context, rec *IssuedLicense, action,
 	if rec.Revoked {
 		return nil, fmt.Errorf("License 已吊销，不能重新签发")
 	}
+	if rec.LicenseID == "" {
+		rec.LicenseID = uuid.Must(uuid.NewV7()).String()
+	}
+	// 每次续期/换绑/调配额都换新 nonce，旧文件不能重放到新状态。
+	rec.Nonce = generateNonce()
+	if rec.Sequence < 1 {
+		rec.Sequence = 1
+	} else {
+		rec.Sequence++
+	}
+	if s.sealingEnabled() && strings.TrimSpace(rec.InstallPub) != "" {
+		rec.FormatVersion = 3
+	} else if rec.FormatVersion == 3 && strings.TrimSpace(rec.InstallPub) == "" {
+		rec.FormatVersion = lic.FormatVersionV2
+	}
 	content, sigHex, err := s.signRecord(ctx, rec)
 	if err != nil {
 		s.audit(action, rec.LicenseKey, operator, err.Error(), false)
 		return nil, err
 	}
 	rec.LastSignature = sigHex
+	rec.EnvelopeText = string(content)
 	rec.UpdatedAt = time.Now().UTC()
 	if err := s.db.Save(rec).Error; err != nil {
 		s.audit(action, rec.LicenseKey, operator, err.Error(), false)
@@ -383,6 +509,7 @@ func (s *Service) resignAndSave(ctx context.Context, rec *IssuedLicense, action,
 	s.audit(action, rec.LicenseKey, operator, "resigned", true)
 	return &Result{
 		LicenseKey:  rec.LicenseKey,
+		Format:      formatOfContent(content),
 		Content:     content,
 		ContentText: string(content),
 		Record:      rec,
@@ -400,11 +527,16 @@ func (s *Service) resignAndSave(ctx context.Context, rec *IssuedLicense, action,
 // 只有让"文档内 payload 字节 == canonical 字节"时，两条路径才会得出同一个结果。
 // 否则会出现"某种客户端能验过、另一种验不过"的诡异问题。
 func (s *Service) signRecord(ctx context.Context, rec *IssuedLicense) ([]byte, string, error) {
+	if s.sealingEnabled() && strings.TrimSpace(rec.InstallPub) != "" {
+		return s.signSealedRecord(ctx, rec)
+	}
+
 	payload := &lic.PayloadV2{
 		LicenseKey:        rec.LicenseKey,
 		LicenseType:       rec.LicenseType,
 		Customer:          rec.Customer,
 		MachineCode:       rec.MachineCode,
+		MachineFPVersion:  rec.MachineFPVersion,
 		IssuedAt:          rec.IssuedAt,
 		NotBefore:         rec.NotBefore,
 		ExpiresAt:         rec.ExpiresAt,
@@ -413,7 +545,12 @@ func (s *Service) signRecord(ctx context.Context, rec *IssuedLicense) ([]byte, s
 		ServiceQuotas:     lic.ServiceQuotas(rec.ServiceQuotas),
 		MaxUsers:          rec.MaxUsers,
 		AuthorizedModules: []string(rec.Modules),
+		Features:          lic.FeatureFlags(rec.Features),
+		Limits:            map[string]int(rec.Limits),
 		Issuer:            rec.Issuer,
+		LicenseID:         rec.LicenseID,
+		Nonce:             rec.Nonce,
+		Sequence:          int(rec.Sequence),
 	}
 
 	canonical, err := payload.CanonicalString()
@@ -441,6 +578,60 @@ func (s *Service) signRecord(ctx context.Context, rec *IssuedLicense) ([]byte, s
 	return []byte(doc), sigHex, nil
 }
 
+// signSealedRecord 生成 PLIC1 密封授权。
+func (s *Service) signSealedRecord(ctx context.Context, rec *IssuedLicense) ([]byte, string, error) {
+	payload := map[string]any{
+		"license_key":        rec.LicenseKey,
+		"license_type":       rec.LicenseType,
+		"customer":           rec.Customer,
+		"machine_code":       rec.MachineCode,
+		"machine_fp_version": rec.MachineFPVersion,
+		"install_id":         rec.InstallID,
+		"issued_at":          rec.IssuedAt.UTC().Format(time.RFC3339),
+		"not_before":         rec.NotBefore.UTC().Format(time.RFC3339),
+		"expires_at":         rec.ExpiresAt.UTC().Format(time.RFC3339),
+		"grace_days":         rec.GraceDays,
+		"max_services":       rec.MaxServices,
+		"service_quotas":     map[string]int(rec.ServiceQuotas),
+		"max_users":          rec.MaxUsers,
+		"authorized_modules": []string(rec.Modules),
+		"features":           map[string]bool(rec.Features),
+		"limits":             map[string]int(rec.Limits),
+		"issuer":             rec.Issuer,
+		"license_id":         rec.LicenseID,
+		"nonce":              rec.Nonce,
+		"sequence":           rec.Sequence,
+	}
+	cc := licensecodec.NewCoreCrypto(s.sealBin, s.sealKey, "", "")
+	text, err := licensecodec.SealLicense(ctx, cc, payload,
+		s.signKid, s.encKid, []byte(rec.InstallPub),
+		rec.LicenseID, rec.Nonce,
+		rec.IssuedAt.UTC().Format(time.RFC3339),
+		rec.ExpiresAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, "", fmt.Errorf("密封签发失败: %w", err)
+	}
+	if err := verifySealedProduced(text); err != nil {
+		return nil, "", fmt.Errorf("密封签发自校验失败: %w", err)
+	}
+	sum := sha256.Sum256([]byte(text))
+	return []byte(text), hex.EncodeToString(sum[:]), nil
+}
+
+func verifySealedProduced(text string) error {
+	magic, blob, err := licensecodec.Dearmor(text)
+	if err != nil {
+		return err
+	}
+	if magic != licensecodec.MagicLicense {
+		return fmt.Errorf("产物不是授权文件")
+	}
+	if _, err := licensecodec.ParseEnvelope(blob); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (s *Service) audit(action, licenseKey, operator, detail string, success bool) {
 	evt := &AuditEvent{
 		Action:     action,
@@ -460,6 +651,14 @@ func (s *Service) audit(action, licenseKey, operator, detail string, success boo
 // 辅助
 // ---------------------------------------------------------------------------
 
+// maxLicenseTerm 单个离线授权文件的最大有效期（自生效/签发起 3 年）。
+const maxLicenseTerm = 3
+
+// maxExpiryFor 返回 base 起 3 年的最晚到期时间。
+func maxExpiryFor(base time.Time) time.Time {
+	return base.UTC().AddDate(maxLicenseTerm, 0, 0)
+}
+
 func validateIssueRequest(req *IssueRequest) error {
 	if !containsStr(allowedTypes, req.LicenseType) {
 		return fmt.Errorf("license_type 不支持: %s（允许 %v）", req.LicenseType, allowedTypes)
@@ -473,6 +672,13 @@ func validateIssueRequest(req *IssueRequest) error {
 	}
 	if !req.ExpiresAt.UTC().After(notBefore) {
 		return fmt.Errorf("expires_at 必须晚于生效时间")
+	}
+	base := notBefore
+	if now := time.Now().UTC(); now.After(base) {
+		base = now
+	}
+	if limit := maxExpiryFor(base); req.ExpiresAt.UTC().After(limit) {
+		return fmt.Errorf("单份离线授权有效期不能超过 3 年（最晚 %s）", limit.Format(time.RFC3339))
 	}
 	if req.GraceDays < 0 || req.GraceDays > 365 {
 		return fmt.Errorf("grace_days 必须在 0-365 之间")
@@ -514,13 +720,21 @@ func truncate(s string, max int) string {
 	return s[:max]
 }
 
-// generateLicenseKey 生成形如 LIC-20261129-A1B2C3D4 的授权标识。
+// generateLicenseKey 生成形如 LIC-20261129-<32 hex> 的授权标识。
+// 16 字节随机（128 bit），避免 32 bit 规模下的碰撞与枚举。
 func generateLicenseKey() string {
-	b := make([]byte, 4)
+	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return fmt.Sprintf("LIC-%s-%s",
 		time.Now().UTC().Format("20060102"),
 		strings.ToUpper(hex.EncodeToString(b)))
+}
+
+// generateNonce 生成 128 bit 随机 nonce。
+func generateNonce() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // generateActivationCode 生成激活码，返回 (明文, 摘要)。
