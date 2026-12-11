@@ -64,6 +64,7 @@
         </div>
 
         <div class="header-right">
+          <GlobalSearch v-if="!isMobile" />
           <div v-if="!isMobile" class="header-search">
             <t-input
               v-model="searchKeyword"
@@ -203,6 +204,7 @@ import { useMenuStore } from '@/store/menu'
 import { usePermissionStore } from '@/store/permission'
 import AppMenu from '@/components/AppMenu.vue'
 import BrandMark from '@/components/BrandMark.vue'
+import GlobalSearch from '@/components/pentest/GlobalSearch.vue'
 import { tdesignIcon } from '@/utils/icon-map'
 import { flattenMenuLeaves } from '@/utils/menu'
 import type { MenuNode } from '@/utils/menu'

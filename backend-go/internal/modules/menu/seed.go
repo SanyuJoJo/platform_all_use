@@ -702,8 +702,20 @@ var seedMenuEntries = []seedMenuEntry{
 		Icon: "Bug", ModuleID: "pentest",
 	}},
 	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "总览", Name: "PentestOverview", MicroApp: "main",
+		OrderNum: 0, Path: "/pentest/overview", Component: "pentest/overview/index",
+		MenuType: "C", Icon: "Dashboard", ModuleID: "pentest",
+		Perms: "pentest:project:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "待办 Inbox", Name: "PentestInbox", MicroApp: "main",
+		OrderNum: 1, Path: "/pentest/inbox", Component: "pentest/inbox/index",
+		MenuType: "C", Icon: "CheckCircle", ModuleID: "pentest",
+		Perms: "pentest:project:view",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
 		MenuName: "项目管理", Name: "PentestProjects", MicroApp: "main",
-		OrderNum: 1, Path: "/pentest/projects", Component: "pentest/projects/index",
+		OrderNum: 2, Path: "/pentest/projects", Component: "pentest/projects/index",
 		MenuType: "C", Icon: "Folder", ModuleID: "pentest",
 		Perms: "pentest:project:view",
 	}},
@@ -714,75 +726,95 @@ var seedMenuEntries = []seedMenuEntry{
 		Perms: "pentest:scan:view",
 	}},
 	{ParentChain: "渗透测试", Menu: models.Menu{
-		MenuName: "网络通道", Name: "PentestNetwork", MicroApp: "main",
-		OrderNum: 3, Path: "/pentest/network", Component: "pentest/network/index",
-		MenuType: "C", Icon: "Internet", ModuleID: "pentest",
-		Perms: "pentest:network:view",
-	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
 		MenuName: "发现与证据", Name: "PentestFindings", MicroApp: "main",
 		OrderNum: 4, Path: "/pentest/findings", Component: "pentest/findings/index",
 		MenuType: "C", Icon: "Search", ModuleID: "pentest",
 		Perms: "pentest:finding:view",
 	}},
 	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "测试能力", Name: "PentestGroupTesting", MicroApp: "main",
+		OrderNum: 5, Path: "/pentest/group-testing", MenuType: "M",
+		Icon: "Grid", ModuleID: "pentest",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "网络与流量", Name: "PentestGroupNetwork", MicroApp: "main",
+		OrderNum: 6, Path: "/pentest/group-network", MenuType: "M",
+		Icon: "Connection", ModuleID: "pentest",
+	}},
+	{ParentChain: "渗透测试", Menu: models.Menu{
+		MenuName: "交付与自动化", Name: "PentestGroupDelivery", MicroApp: "main",
+		OrderNum: 7, Path: "/pentest/group-delivery", MenuType: "M",
+		Icon: "CloudDownload", ModuleID: "pentest",
+	}},
+	{ParentChain: "渗透测试/交付与自动化", Menu: models.Menu{
 		MenuName: "报告", Name: "PentestReports", MicroApp: "main",
-		OrderNum: 5, Path: "/pentest/reports", Component: "pentest/reports/index",
+		OrderNum: 1, Path: "/pentest/reports", Component: "pentest/reports/index",
 		MenuType: "C", Icon: "FileText", ModuleID: "pentest",
 		Perms: "pentest:report:view",
 	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
+	{ParentChain: "渗透测试/测试能力", Menu: models.Menu{
 		MenuName: "扩展测试", Name: "PentestFuzz", MicroApp: "main",
-		OrderNum: 6, Path: "/pentest/fuzz", Component: "pentest/fuzz/index",
+		OrderNum: 1, Path: "/pentest/fuzz", Component: "pentest/fuzz/index",
 		MenuType: "C", Icon: "Filter", ModuleID: "pentest",
 		Perms: "pentest:fuzz:view",
 	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
+	{ParentChain: "渗透测试/测试能力", Menu: models.Menu{
 		MenuName: "认证与越权", Name: "PentestAccess", MicroApp: "main",
-		OrderNum: 7, Path: "/pentest/access", Component: "pentest/access/index",
+		OrderNum: 2, Path: "/pentest/access", Component: "pentest/access/index",
 		MenuType: "C", Icon: "LockOn", ModuleID: "pentest",
 		Perms: "pentest:access:view",
 	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
-		MenuName: "流量拦截", Name: "PentestTraffic", MicroApp: "main",
-		OrderNum: 8, Path: "/pentest/traffic", Component: "pentest/traffic/index",
-		MenuType: "C", Icon: "Swap", ModuleID: "pentest",
-		Perms: "pentest:intercept:view",
-	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
-		MenuName: "风险与复测", Name: "PentestRisk", MicroApp: "main",
-		OrderNum: 9, Path: "/pentest/risk", Component: "pentest/risk/index",
-		MenuType: "C", Icon: "ChartBubble", ModuleID: "pentest",
-		Perms: "pentest:risk:view",
-	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
+	{ParentChain: "渗透测试/测试能力", Menu: models.Menu{
 		MenuName: "基线检查", Name: "PentestBaseline", MicroApp: "main",
-		OrderNum: 13, Path: "/pentest/baseline", Component: "pentest/baseline/index",
+		OrderNum: 3, Path: "/pentest/baseline", Component: "pentest/baseline/index",
 		MenuType: "C", Icon: "CheckCircle", ModuleID: "pentest",
 		Perms: "pentest:baseline:view",
 	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
-		MenuName: "AI Copilot", Name: "PentestAI", MicroApp: "main",
-		OrderNum: 10, Path: "/pentest/ai", Component: "pentest/ai/index",
-		MenuType: "C", Icon: "Chat", ModuleID: "pentest",
-		Perms: "pentest:ai:view",
+	{ParentChain: "渗透测试/测试能力", Menu: models.Menu{
+		MenuName: "风险与复测", Name: "PentestRisk", MicroApp: "main",
+		OrderNum: 4, Path: "/pentest/risk", Component: "pentest/risk/index",
+		MenuType: "C", Icon: "ChartBubble", ModuleID: "pentest",
+		Perms: "pentest:risk:view",
 	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
+	{ParentChain: "渗透测试/网络与流量", Menu: models.Menu{
+		MenuName: "网络通道", Name: "PentestNetwork", MicroApp: "main",
+		OrderNum: 1, Path: "/pentest/network", Component: "pentest/network/index",
+		MenuType: "C", Icon: "Internet", ModuleID: "pentest",
+		Perms: "pentest:network:view",
+	}},
+	{ParentChain: "渗透测试/网络与流量", Menu: models.Menu{
+		MenuName: "流量拦截", Name: "PentestTraffic", MicroApp: "main",
+		OrderNum: 2, Path: "/pentest/traffic", Component: "pentest/traffic/index",
+		MenuType: "C", Icon: "Swap", ModuleID: "pentest",
+		Perms: "pentest:intercept:view",
+	}},
+	{ParentChain: "渗透测试/交付与自动化", Menu: models.Menu{
+		MenuName: "导出与 MCP", Name: "PentestExport", MicroApp: "main",
+		OrderNum: 2, Path: "/pentest/export", Component: "pentest/export/index",
+		MenuType: "C", Icon: "CloudDownload", ModuleID: "pentest",
+		Perms: "pentest:export:run",
+	}},
+	{ParentChain: "渗透测试/交付与自动化", Menu: models.Menu{
 		MenuName: "通知与定时", Name: "PentestAutomation", MicroApp: "main",
-		OrderNum: 11, Path: "/pentest/automation", Component: "pentest/automation/index",
+		OrderNum: 3, Path: "/pentest/automation", Component: "pentest/automation/index",
 		MenuType: "C", Icon: "Notification", ModuleID: "pentest",
 		Perms: "pentest:schedule:view",
 	}},
-	{ParentChain: "渗透测试", Menu: models.Menu{
-		MenuName: "导出与 MCP", Name: "PentestExport", MicroApp: "main",
-		OrderNum: 12, Path: "/pentest/export", Component: "pentest/export/index",
-		MenuType: "C", Icon: "CloudDownload", ModuleID: "pentest",
-		Perms: "pentest:export:run",
+	{ParentChain: "渗透测试/交付与自动化", Menu: models.Menu{
+		MenuName: "AI Copilot", Name: "PentestAI", MicroApp: "main",
+		OrderNum: 4, Path: "/pentest/ai", Component: "pentest/ai/index",
+		MenuType: "C", Icon: "Chat", ModuleID: "pentest",
+		Perms: "pentest:ai:view",
 	}},
 	{ParentChain: "渗透测试/项目管理", Menu: models.Menu{
 		MenuName: "创建项目", Name: "PentestProjectCreate", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:project:manage",
+	}},
+	{ParentChain: "渗透测试/项目管理", Menu: models.Menu{
+		MenuName: "管理项目成员", Name: "PentestProjectMember", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:project:member",
 	}},
 	{ParentChain: "渗透测试/扫描任务", Menu: models.Menu{
 		MenuName: "创建扫描", Name: "PentestRunCreate", MicroApp: "main",
@@ -799,12 +831,12 @@ var seedMenuEntries = []seedMenuEntry{
 		OrderNum: 3, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:stage:rerun",
 	}},
-	{ParentChain: "渗透测试/网络通道", Menu: models.Menu{
+	{ParentChain: "渗透测试/网络与流量/网络通道", Menu: models.Menu{
 		MenuName: "管理网络", Name: "PentestNetworkManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:network:manage",
 	}},
-	{ParentChain: "渗透测试/网络通道", Menu: models.Menu{
+	{ParentChain: "渗透测试/网络与流量/网络通道", Menu: models.Menu{
 		MenuName: "测试网络", Name: "PentestNetworkTest", MicroApp: "main",
 		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:network:test",
@@ -814,47 +846,62 @@ var seedMenuEntries = []seedMenuEntry{
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:finding:review",
 	}},
-	{ParentChain: "渗透测试/认证与越权", Menu: models.Menu{
+	{ParentChain: "渗透测试/发现与证据", Menu: models.Menu{
+		MenuName: "评论发现", Name: "PentestFindingComment", MicroApp: "main",
+		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:comment:write",
+	}},
+	{ParentChain: "渗透测试/发现与证据", Menu: models.Menu{
+		MenuName: "保存视图", Name: "PentestSavedView", MicroApp: "main",
+		OrderNum: 3, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:view:manage",
+	}},
+	{ParentChain: "渗透测试/发现与证据", Menu: models.Menu{
+		MenuName: "查看证据正文", Name: "PentestFindingEvidence", MicroApp: "main",
+		OrderNum: 4, MenuType: "F", ModuleID: "pentest",
+		Perms: "pentest:finding:evidence",
+	}},
+	{ParentChain: "渗透测试/测试能力/认证与越权", Menu: models.Menu{
 		MenuName: "管理凭证", Name: "PentestAuthManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:auth:manage",
 	}},
-	{ParentChain: "渗透测试/扩展测试", Menu: models.Menu{
+	{ParentChain: "渗透测试/测试能力/扩展测试", Menu: models.Menu{
 		MenuName: "审批 risky payload", Name: "PentestApprovalManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:approval:manage",
 	}},
-	{ParentChain: "渗透测试/流量拦截", Menu: models.Menu{
+	{ParentChain: "渗透测试/网络与流量/流量拦截", Menu: models.Menu{
 		MenuName: "管理拦截", Name: "PentestInterceptManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:intercept:manage",
 	}},
-	{ParentChain: "渗透测试/流量拦截", Menu: models.Menu{
+	{ParentChain: "渗透测试/网络与流量/流量拦截", Menu: models.Menu{
 		MenuName: "管理 CA", Name: "PentestInterceptCA", MicroApp: "main",
 		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:intercept:ca",
 	}},
-	{ParentChain: "渗透测试/流量拦截", Menu: models.Menu{
+	{ParentChain: "渗透测试/网络与流量/流量拦截", Menu: models.Menu{
 		MenuName: "管理客户端", Name: "PentestInterceptClient", MicroApp: "main",
 		OrderNum: 3, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:intercept:client",
 	}},
-	{ParentChain: "渗透测试/AI Copilot", Menu: models.Menu{
+	{ParentChain: "渗透测试/交付与自动化/AI Copilot", Menu: models.Menu{
 		MenuName: "使用 AI", Name: "PentestAIUse", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:ai:use",
 	}},
-	{ParentChain: "渗透测试/通知与定时", Menu: models.Menu{
+	{ParentChain: "渗透测试/交付与自动化/通知与定时", Menu: models.Menu{
 		MenuName: "管理定时", Name: "PentestScheduleManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:schedule:manage",
 	}},
-	{ParentChain: "渗透测试/通知与定时", Menu: models.Menu{
+	{ParentChain: "渗透测试/交付与自动化/通知与定时", Menu: models.Menu{
 		MenuName: "管理通知", Name: "PentestNotificationManage", MicroApp: "main",
 		OrderNum: 2, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:notification:manage",
 	}},
-	{ParentChain: "渗透测试/导出与 MCP", Menu: models.Menu{
+	{ParentChain: "渗透测试/交付与自动化/导出与 MCP", Menu: models.Menu{
 		MenuName: "管理 Token", Name: "PentestExportTokenManage", MicroApp: "main",
 		OrderNum: 1, MenuType: "F", ModuleID: "pentest",
 		Perms: "pentest:export:token",
@@ -898,6 +945,9 @@ func EnsureMenuSeedData(db *gorm.DB) error {
 
 	stats := SeedStats{}
 	skipped := 0
+	// IA 重组：旧库里这些菜单仍平铺在“渗透测试”下。
+	// 只把它们从旧根移到新分组；若运维已手工移动到别处，则不覆盖。
+	flatRootID, hasFlatRoot := resolveParentChain(db, "渗透测试")
 	for _, entry := range seedMenuEntries {
 		parentID, ok := resolveParentChain(db, entry.ParentChain)
 		if !ok {
@@ -907,6 +957,11 @@ func EnsureMenuSeedData(db *gorm.DB) error {
 				Msg("父菜单链不存在，跳过该菜单种子")
 			skipped++
 			continue
+		}
+		if hasFlatRoot && parentID != flatRootID && entry.Menu.MenuType != "F" {
+			if err := reparentFromFlat(db, flatRootID, parentID, entry.Menu, now); err != nil {
+				return err
+			}
 		}
 		m := entry.Menu
 		m.ParentID = parentID
@@ -956,6 +1011,32 @@ func resolveParentChain(db *gorm.DB, chain string) (uint, bool) {
 		cur = m.ID
 	}
 	return cur, true
+}
+
+// reparentFromFlat 把仍平铺在旧根下的菜单移动到新分组。
+//
+// 仅当 name + module_id 全局唯一的记录当前 parent 仍是旧根时才移动：
+//   - 新装库：菜单还没创建，不做任何事；
+//   - 旧库升级：把平铺菜单一次性移到分组；
+//   - 运维已手工移动：保持运维结果，不覆盖。
+func reparentFromFlat(db *gorm.DB, flatRootID, parentID uint, m models.Menu, now time.Time) error {
+	if parentID == 0 || parentID == flatRootID || m.Name == "" {
+		return nil
+	}
+	var rows []models.Menu
+	if err := db.Where("name = ? AND module_id = ?", m.Name, m.ModuleID).
+		Limit(2).Find(&rows).Error; err != nil {
+		return err
+	}
+	if len(rows) != 1 || rows[0].ParentID != flatRootID {
+		return nil
+	}
+	return db.Model(&models.Menu{}).Where("id = ?", rows[0].ID).
+		Updates(map[string]interface{}{
+			"parent_id":   parentID,
+			"update_by":   "system",
+			"update_time": now,
+		}).Error
 }
 
 // ensurePermissions 幂等地写入菜单/路由权限相关权限码。

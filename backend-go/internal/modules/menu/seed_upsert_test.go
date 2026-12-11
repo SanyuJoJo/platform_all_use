@@ -102,6 +102,65 @@ func TestMenuSeedPreservesOperatorFields(t *testing.T) {
 	}
 }
 
+// TestMenuSeedRegroupsFlatPentestMenus IA 重组：
+// 旧库里平铺在“渗透测试”下的专项菜单，重启后应移到分组，而不是复制一份。
+func TestMenuSeedRegroupsFlatPentestMenus(t *testing.T) {
+	db := setupSeedTestDB(t)
+	if err := EnsureMenuSeedData(db); err != nil {
+		t.Fatalf("首次种子失败: %v", err)
+	}
+
+	var root models.Menu
+	if err := db.Where("menu_name = ? AND parent_id = 0", "渗透测试").First(&root).Error; err != nil {
+		t.Fatalf("未找到渗透测试根: %v", err)
+	}
+	var group models.Menu
+	if err := db.Where("menu_name = ? AND parent_id = ?", "网络与流量", root.ID).First(&group).Error; err != nil {
+		t.Fatalf("未找到网络与流量分组: %v", err)
+	}
+
+	var netMenu models.Menu
+	if err := db.Where("name = ?", "PentestNetwork").First(&netMenu).Error; err != nil {
+		t.Fatalf("未找到网络通道菜单: %v", err)
+	}
+	if netMenu.ParentID != group.ID {
+		t.Fatalf("首次种子后网络通道 parent=%d，应为分组 %d", netMenu.ParentID, group.ID)
+	}
+
+	// 模拟旧库：仍在根下平铺。
+	if err := db.Model(&models.Menu{}).Where("id = ?", netMenu.ID).
+		Update("parent_id", root.ID).Error; err != nil {
+		t.Fatalf("模拟旧布局失败: %v", err)
+	}
+	if err := EnsureMenuSeedData(db); err != nil {
+		t.Fatalf("二次种子失败: %v", err)
+	}
+
+	var after models.Menu
+	if err := db.First(&after, netMenu.ID).Error; err != nil {
+		t.Fatalf("读取失败: %v", err)
+	}
+	if after.ParentID != group.ID {
+		t.Errorf("重启后未移入分组：parent=%d，应为 %d", after.ParentID, group.ID)
+	}
+
+	var duplicates int64
+	if err := db.Model(&models.Menu{}).Where("name = ?", "PentestNetwork").Count(&duplicates).Error; err != nil {
+		t.Fatalf("统计失败: %v", err)
+	}
+	if duplicates != 1 {
+		t.Errorf("网络通道出现 %d 条重复菜单", duplicates)
+	}
+
+	diffs, err := DryRunMenuSeed(db)
+	if err != nil {
+		t.Fatalf("差异比对失败: %v", err)
+	}
+	if len(diffs) != 0 {
+		t.Errorf("重组后仍有 %d 条差异，首个：%+v", len(diffs), diffs[0])
+	}
+}
+
 // TestDryRunMenuSeedIsCleanAfterSeed 种子刚跑完，差异报告应为空。
 func TestDryRunMenuSeedIsCleanAfterSeed(t *testing.T) {
 	db := setupSeedTestDB(t)

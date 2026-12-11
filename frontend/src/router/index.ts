@@ -24,8 +24,22 @@ const router = createRouter({
       path: '/',
       name: 'Layout',
       component: () => import('@/layouts/enterprise/index.vue'),
-      children: [],
+      children: [
+        // stage4 M0：稳定详情 URL。菜单仍由后端动态注册，
+        // 这些详情页不依赖菜单是否存在，刷新/分享/后退都可用。
+        { path: '/pentest/overview', name: 'PentestOverview', component: () => import('@/views/pentest/overview/index.vue'), meta: { title: '渗透测试总览' } },
+        { path: '/pentest/inbox', name: 'PentestInbox', component: () => import('@/views/pentest/inbox/index.vue'), meta: { title: '待办 Inbox' } },
+        { path: '/pentest/projects/:id', name: 'PentestProjectDetail', component: () => import('@/views/pentest/projects/detail.vue'), meta: { title: '项目详情' } },
+        { path: '/pentest/findings/:id', name: 'PentestFindingDetail', component: () => import('@/views/pentest/findings/detail.vue'), meta: { title: '发现详情' } },
+        { path: '/pentest/assets/:id', name: 'PentestAssetDetail', component: () => import('@/views/pentest/assets/detail.vue'), meta: { title: '资产详情' } },
+        { path: '/pentest/endpoints/:id', name: 'PentestEndpointDetail', component: () => import('@/views/pentest/endpoints/detail.vue'), meta: { title: '入口详情' } },
+        { path: '/pentest/runs/:id', name: 'PentestRunDetail', component: () => import('@/views/pentest/runs/detail.vue'), meta: { title: '扫描详情' } },
+        { path: '/pentest/reports/:id', name: 'PentestReportDetail', component: () => import('@/views/pentest/reports/detail.vue'), meta: { title: '报告阅读器' } },
+        { path: '/pentest/retests/:id', name: 'PentestRetestDetail', component: () => import('@/views/pentest/retests/detail.vue'), meta: { title: '复测详情' } },
+      ],
     },
+    // 旧入口兼容：/pentest 没有页面，统一落到总览。
+    { path: '/pentest', redirect: '/pentest/overview' },
     {
       path: '/:pathMatch(.*)*',
       name: 'NotFound',

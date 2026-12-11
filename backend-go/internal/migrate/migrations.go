@@ -28,6 +28,16 @@ func All() []Migration {
 			Description: "日志审计 → 日志管理（切到主应用 /logs），否则旧菜单指向子应用旧页面",
 			Run:         logsMenuRename,
 		},
+		{
+			ID:          "20261209_pentest_search_backfill",
+			Description: "回填渗透测试全局检索文档表（发现/资产/入口/run），并清理已软删除对象",
+			Run:         pentestSearchBackfill,
+		},
+		{
+			ID:          "20261210_pentest_project_member_backfill",
+			Description: "把历史项目 owner/created_by 回填为项目成员（M2 影子模式）",
+			Run:         pentestProjectMemberBackfill,
+		},
 	}
 }
 
