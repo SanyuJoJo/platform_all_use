@@ -1,0 +1,15 @@
+GET /dist/../.env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/%2e%2e/.env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/..%2f.env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/config/../../.env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/%2e%2e%2f.env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/js/../../.env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/..%5c..%5c.env | 200 | <!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-
+GET /dist/.git/HEAD | 200 | <!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-
+GET /dist/../.git/config | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/%2e%2e/.git/config | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+GET /dist/config/config.js | 200 | /*  * @Author: weilai  * @Date: 2022-09-30 16:31:00  * @LastEditors: weilai 
+GET /dist/js/app.js | 200 | (function(){var L={4372:function(L){"use strict";function e(L){var e=document.co
+X-HTTP-Method-Override POST | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+X-Method-Override POST | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+form _method POST | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}

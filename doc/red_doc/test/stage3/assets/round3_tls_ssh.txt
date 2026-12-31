@@ -1,0 +1,40 @@
+=== TLS protocols ===
+tls1: fail
+tls1_1: fail
+tls1_2:     Protocol  : TLSv1.2
+tls1_3: fail
+=== ssl ciphers ===
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-12-15 09:56 CST
+Nmap scan report for 10.100.61.210
+Host is up (0.00063s latency).
+
+PORT    STATE SERVICE
+443/tcp open  https
+| ssl-enum-ciphers: 
+|   TLSv1.2: 
+|     ciphers: 
+|       TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 (secp256r1) - A
+|       TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (secp256r1) - A
+|     compressors: 
+|       NULL
+|     cipher preference: server
+|_  least strength: A
+
+Nmap done: 1 IP address (1 host up) scanned in 0.78 seconds
+=== SSH algorithms ===
+debug1: Remote protocol version 2.0, remote software version OpenSSH_isecos
+debug1: kex: algorithm: curve25519-sha256
+debug1: kex: server->client cipher: chacha20-poly1305@openssh.com MAC: <implicit> compression: none
+=== UDP 161,123 ===
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-12-15 09:56 CST
+Nmap scan report for 10.100.61.210
+Host is up (0.00022s latency).
+
+PORT    STATE         SERVICE
+123/udp open|filtered ntp
+161/udp open|filtered snmp
+MAC Address: 08:00:27:24:53:28 (Oracle VirtualBox virtual NIC)
+
+Nmap done: 1 IP address (1 host up) scanned in 1.80 seconds
+=== login RSA key size ===
+RSAPublicKey 1024

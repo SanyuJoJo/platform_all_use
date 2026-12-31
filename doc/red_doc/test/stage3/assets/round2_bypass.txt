@@ -1,0 +1,33 @@
+GET baseline | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+HEAD baseline | 403 | HTTP/1.1 403 Forbidden Server: nginx Date: Mon, 14 Dec 2026 10:18:55 GMT Content-Type: 
+OPTIONS baseline | 403 | <html> <head><title>403 Forbidden</title></head> <body> <center><h1>403 Forbidden</h1><
+POST baseline | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+PUT baseline | 403 | <html> <head><title>403 Forbidden</title></head> <body> <center><h1>403 Forbidden</h1><
+DELETE baseline | 403 | <html> <head><title>403 Forbidden</title></head> <body> <center><h1>403 Forbidden</h1><
+double slash | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+dot slash | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+dotdot | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+trailing slash | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+encoded slash | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+encoded dot | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+case lower | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+semicolon | 400 | 
+X-Original-URL | 301 | <html> <head><title>301 Moved Permanently</title></head> <body> <center><h1>301 Moved P
+X-Rewrite-URL | 301 | <html> <head><title>301 Moved Permanently</title></head> <body> <center><h1>301 Moved P
+X-Forwarded-For | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+X-Real-IP | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+X-Client-IP | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+X-Remote-Addr | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+Forwarded | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+X-Forwarded-Host | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+X-Forwarded-Proto | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+root .env | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+root .git/config | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+dist .env | 200 | <!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible
+dist .git/config | 200 | <!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible
+root register | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+dist register | 200 | <!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible
+root init | 403 | {"errno":403,"success":false,"errmsg":"访问失败，请重新登录!"}
+dist init | 200 | <!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible
+sso GET | 200 | {"code":"S_UNKNOWN_EXCEPTION","info":"未填写SSO相关配置","data":null}
+sso POST empty | 200 | {"code":"S_UNKNOWN_EXCEPTION","info":"未填写SSO相关配置","data":null}

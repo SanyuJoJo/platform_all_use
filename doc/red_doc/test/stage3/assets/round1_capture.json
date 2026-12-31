@@ -1,0 +1,36 @@
+{
+  "request": {
+    "url": "https://10.100.61.210/login/login",
+    "method": "POST",
+    "headers": {
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "connection": "keep-alive",
+      "content-length": "944",
+      "cookie": "JSESSIONID=<redacted>",
+      "host": "10.100.61.210",
+      "origin": "https://10.100.61.210",
+      "referer": "https://10.100.61.210/",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "same-origin",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "accept": "application/json, text/plain, */*",
+      "accept-language": "en-US,en;q=0.9",
+      "authtoken": "",
+      "content-type": "multipart/form-data; boundary=----WebKitFormBoundary5oPwJGPSwcQ5hzhV",
+      "sec-ch-ua": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"",
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": "\"Linux\"",
+      "x-infosec-remotemanager-id": ""
+    },
+    "body": "------WebKitFormBoundary5oPwJGPSwcQ5hzhV\r\nContent-Disposition: form-data; name=\"userName\"\r\n\r\ngRDduYt76AsRo3FU9MHAia+Qq1OX0ReEIn1f9v/+UOb5gg9+DiSruRjg/fX5+E1PnZFz8Y+QdNxNhpLdBqZUw5ioQyqT4b3qFjZW1yZXJfPsA4p26+Sa2lWalzvop1j8mcW0ZgR3YuRqu/Cr3/Ods0oOKJkXuiQMn+m5I0/MCQg=\r\n------WebKitFormBoundary5oPwJGPSwcQ5hzhV\r\nContent-Disposition: form-data; name=\"userPwd\"\r\n\r\nfkOwKLou/tlkxBt095uoX5v8TIWEuibeOBk0N8q+FLCm37x6ldk7Yu9XuXKTdXt6TDJjzPCOelhYWk0tpWnkFQaHPyjZYWV6Kojuhapzgb6iFVjoaW4P216D+fqq9Ot/KPdJhzL7tB+rL11TncrjlR6Idi+oh0cIFveWz03nMzE=\r\n------WebKitFormBoundary5oPwJGPSwcQ5hzhV\r\nContent-Disposition: form-data; name=\"userPIN\"\r\n\r\nE7pAgm2211QBZs/Jiq1ndo5tkxKzOWynZ/jwYM6F6cSae2kNgR2b/Czmxj/KVYqPmFqklUcQ5BD8BRnp9tUa2gjOAuYgMFiwrCoJNoqAtlQjzjsrS7bGwrRLn6/0IkAzwJnmEAOgnAMk5C98oHGNqq8FftrTKoGlZxCCReLbWI4=\r\n------WebKitFormBoundary5oPwJGPSwcQ5hzhV\r\nContent-Disposition: form-data; name=\"userLoginMode\"\r\n\r\n1\r\n------WebKitFormBoundary5oPwJGPSwcQ5hzhV--\r\n"
+  },
+  "response": {
+    "status": 200,
+    "body": "{\"code\":\"999999\",\"info\":\"账号或密码错误!\",\"data\":null}"
+  },
+  "replay": {
+    "status": 200,
+    "text": "{\"code\":\"999999\",\"info\":\"账号或密码错误!\",\"data\":null}"
+  }
+}

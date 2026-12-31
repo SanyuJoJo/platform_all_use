@@ -1,0 +1,317 @@
+[
+  {
+    "path": "/cert/download",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/cert/downloadCertExcel",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/cert/downloadP10Excel",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/dist/config/config.js",
+    "status": 200,
+    "type": "OTHER",
+    "ct": "application/javascript",
+    "len": "1508",
+    "ms": 16,
+    "preview": "/*\r  * @Author: weilai\r  * @Date: 2022-09-30 16:31:00\r  * @LastEditors: weilai\r  * @LastEd"
+  },
+  {
+    "path": "/dist/css/app.css",
+    "status": 200,
+    "type": "OTHER",
+    "ct": "text/css",
+    "len": "6706386",
+    "ms": 22,
+    "preview": "#app{width:100%;height:100%}[data-theme=default-blue] #app,[data-theme=default-green] #app"
+  },
+  {
+    "path": "/dist/index.html",
+    "status": 200,
+    "type": "SPA/HTML",
+    "ct": "text/html",
+    "len": "940",
+    "ms": 21,
+    "preview": "<!doctype html><html lang=\"\"><head><meta charset=\"utf-8\"><meta http-equiv=\"X-UA-Compatible"
+  },
+  {
+    "path": "/dist/js/app.js",
+    "status": 200,
+    "type": "OTHER",
+    "ct": "application/javascript",
+    "len": "693485",
+    "ms": 34,
+    "preview": "(function(){var L={4372:function(L){\"use strict\";function e(L){var e=document.cookie.match"
+  },
+  {
+    "path": "/dist/js/views-Login-vue.js",
+    "status": 200,
+    "type": "OTHER",
+    "ct": "application/javascript",
+    "len": "6109",
+    "ms": 4,
+    "preview": "\"use strict\";(self[\"webpackChunknetsafe\"]=self[\"webpackChunknetsafe\"]||[]).push([[8717],{2"
+  },
+  {
+    "path": "/download",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/favicon.ico",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/inspection/report/download",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/license/licenseApp/download",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/logAudit/batchDownLoadFile",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/logAudit/downLoadFile",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/logAudit/exportLogFileSearchResult",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/logManage/download",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getConfigInfo",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getMenuListByUserRole",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getServiceStatus",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getSessionTimeout",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getShortcut",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getSystemInfo",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getVersionInfoArray",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/mainPage/getWarnInfo",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/netManage/downloadExt",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/netManage/getCardStatus",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/remoteManage/download",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/robots.txt",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/systemManage/downloadLiccenseApp",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/warn/businessError/downSmartLog",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/warn/ha/downSmartLog",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/warn/hardware/performance/downSmartLog",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/warn/hardware/status/downSmartLog",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/warn/serviceProcess/downSmartLog",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  },
+  {
+    "path": "/warn/snmp/downloadMib",
+    "status": 403,
+    "type": "ERR",
+    "ct": "application/json;charset=UTF-8",
+    "len": "",
+    "ms": 0,
+    "preview": "{\"errno\":403,\"success\":false,\"errmsg\":\"访问失败，请重新登录!\"}"
+  }
+]

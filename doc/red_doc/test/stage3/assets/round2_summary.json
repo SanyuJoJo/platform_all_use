@@ -1,0 +1,15 @@
+{
+  "target": "10.100.61.210",
+  "round": 2,
+  "credentials": [
+    {"user": "operator", "password": "123456", "result": "账号或密码错误"},
+    {"user": "test", "password": "123456", "result": "账号或密码错误"}
+  ],
+  "admin_attempted": false,
+  "user_enumeration": "no observable difference among operator/test/random fake users",
+  "register": {"root": 403, "spa": 200, "api": "none (signUp only validates and console.log)"},
+  "password_reset": "no entry/route/API found",
+  "sso": {"get": "S_UNKNOWN_EXCEPTION: 未填写SSO相关配置", "post": "S_UNKNOWN_EXCEPTION: 未填写SSO相关配置"},
+  "bypass": "all 403/400; 200 responses are SPA fallback, not bypass",
+  "post_auth": "not executed: no low-privilege account"
+}
