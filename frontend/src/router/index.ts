@@ -4,6 +4,7 @@ import { usePermissionStore } from '@/store/permission'
 import { useMenuStore } from '@/store/menu'
 import { findFirstMenuPath } from '@/utils/menu'
 import { filterRoutableTree } from '@/router/dynamic'
+import { cancelAllRequests } from '@/utils/request'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -29,6 +30,10 @@ const router = createRouter({
         // 这些详情页不依赖菜单是否存在，刷新/分享/后退都可用。
         { path: '/pentest/overview', name: 'PentestOverview', component: () => import('@/views/pentest/overview/index.vue'), meta: { title: '渗透测试总览' } },
         { path: '/pentest/inbox', name: 'PentestInbox', component: () => import('@/views/pentest/inbox/index.vue'), meta: { title: '待办 Inbox' } },
+        { path: '/pentest/scans/new', name: 'PentestScanWizard', component: () => import('@/views/pentest/scans/new.vue'), meta: { title: '发起扫描' } },
+        { path: '/pentest/workbench', name: 'PentestWorkbench', component: () => import('@/views/pentest/workbench/index.vue'), meta: { title: '请求工作台' } },
+        { path: '/pentest/chains', name: 'PentestChains', component: () => import('@/views/pentest/chains/index.vue'), meta: { title: '攻击链编排' } },
+        { path: '/pentest/stage4', name: 'PentestStage4', component: () => import('@/views/pentest/stage4/index.vue'), meta: { title: '阶段4 能力工作台' } },
         { path: '/pentest/projects/:id', name: 'PentestProjectDetail', component: () => import('@/views/pentest/projects/detail.vue'), meta: { title: '项目详情' } },
         { path: '/pentest/findings/:id', name: 'PentestFindingDetail', component: () => import('@/views/pentest/findings/detail.vue'), meta: { title: '发现详情' } },
         { path: '/pentest/assets/:id', name: 'PentestAssetDetail', component: () => import('@/views/pentest/assets/detail.vue'), meta: { title: '资产详情' } },
@@ -49,6 +54,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  cancelAllRequests()
   const userStore = useUserStore()
   const permissionStore = usePermissionStore()
   const menuStore = useMenuStore()
@@ -90,7 +96,7 @@ router.beforeEach(async (to) => {
       userStore.logout()
       return { path: '/login' }
     }
-    return { path: to.fullPath, replace: true }
+    return { path: to.path, query: to.query, hash: to.hash, replace: true }
   }
 
   if (to.path === '/') {

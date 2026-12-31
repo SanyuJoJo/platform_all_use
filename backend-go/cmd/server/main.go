@@ -258,6 +258,9 @@ func main() {
 	auditLogSvc := audit_log.NewService(db, cfg)
 	licenseSvc := license.NewService(db, cfg)
 	pentestSvc := pentest.NewService(db, cfg, auditLogSvc)
+	if err := pentestSvc.BackfillScopeTargets(context.Background()); err != nil {
+		log.Error().Err(err).Msg("渗透测试归一化目标回填失败")
+	}
 
 	// ★ A-05：License 强制点接入。
 	//

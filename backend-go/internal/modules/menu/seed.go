@@ -776,6 +776,12 @@ var seedMenuEntries = []seedMenuEntry{
 		MenuType: "C", Icon: "ChartBubble", ModuleID: "pentest",
 		Perms: "pentest:risk:view",
 	}},
+	{ParentChain: "渗透测试/测试能力", Menu: models.Menu{
+		MenuName: "阶段4 能力工作台", Name: "PentestStage4", MicroApp: "main",
+		OrderNum: 5, Path: "/pentest/stage4", Component: "pentest/stage4/index",
+		MenuType: "C", Icon: "Layers", ModuleID: "pentest",
+		Perms: "pentest:scan:view",
+	}},
 	{ParentChain: "渗透测试/网络与流量", Menu: models.Menu{
 		MenuName: "网络通道", Name: "PentestNetwork", MicroApp: "main",
 		OrderNum: 1, Path: "/pentest/network", Component: "pentest/network/index",

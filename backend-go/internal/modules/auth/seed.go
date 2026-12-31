@@ -200,6 +200,14 @@ var DefaultPermissions = []DefaultPermission{
 	{"pentest:notification:manage", "管理通知", "pentest", "notification", "manage"},
 	{"pentest:export:run", "导出 JSONL/生成快照", "pentest", "export", "run"},
 	{"pentest:export:token", "管理 Export/MCP Token", "pentest", "export", "token"},
+	// stage4 新增权限码
+	{"pentest:access:run", "运行角色矩阵/IDOR", "pentest", "access", "run"},
+	{"pentest:probe:run", "运行漏洞验证", "pentest", "probe", "run"},
+	{"pentest:probe:template:manage", "管理验证模板", "pentest", "probe", "template_manage"},
+	{"pentest:package:analyze", "安装包下载与静态分析", "pentest", "package", "analyze"},
+	{"pentest:recon:run", "预认证面/指纹主动探测", "pentest", "recon", "run"},
+	{"pentest:crawl:browser", "使用浏览器爬虫", "pentest", "crawl", "browser"},
+	{"pentest:approval:review", "审批 T2/高风险动作", "pentest", "approval", "review"},
 }
 
 // guestPermissionCodes guest 角色确定性初始权限集合。
